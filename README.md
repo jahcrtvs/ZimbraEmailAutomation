@@ -186,8 +186,7 @@ src/renderer/    React UI: screens, dialogs, design-system components
 src/shared/      report rules and date/time helpers used by both sides
 tests/           unit and e2e tests
 scripts/         probe-zimbra.mjs, a helper that lists Zimbra's element ids
-docs/            design spec, implementation plan, verification checklist
-design_handoff_daily_digest/   the original UI spec and prototype
+docs/            verification checklist
 ```
 
 Key design points:
@@ -196,7 +195,7 @@ Key design points:
 - **Schedule data** is owned by the main process. The UI changes it only through `schedule:upsert` and `schedule:setStatus`.
 - **Recipients** are inserted one whole address at a time and committed with `;`, then verified by reading the To row back.
 
-More detail: [design spec](docs/superpowers/specs/2026-10-09-daily-digest-electron-design.md) and [verification checklist](docs/verification-checklist.md).
+More detail: [verification checklist](docs/verification-checklist.md).
 
 ## Releasing
 

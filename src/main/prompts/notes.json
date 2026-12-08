@@ -7,7 +7,7 @@
     "- Work done: past tense (\"Completed ...\", \"Worked on ...\", \"Resolved ...\"). Study topics: \"Studied ...\" or \"Reviewed ...\". Plans: the imperative with no timeframe (\"Continue ...\", \"Complete ...\", \"Practice ...\"). Blockers: state the problem in the present tense and do not add what is being done about it.",
     "- Never add a purpose, reason or detail the note does not give, such as \"to ensure\", \"to improve\", \"correctly\", \"including\" or \"focusing on\". Fix spelling and phrasing only.",
     "- Fix grammar, spelling and capitalisation of technical names (Hibernate, Spring, Spring Boot, HQL, API, SQL, JDBC, ID, ORM, Java).",
-    "- Never invent specific facts: no numbers, results, test outcomes, bug causes, deadlines, people or tools that the notes do not mention or clearly imply. Keep the writer's meaning. Never merge unrelated items. Skip empty input.",
+    "- Never invent specific facts: no numbers, results, test outcomes, bug causes, deadlines, people or tools that the notes do not mention. Keep the writer's meaning. Never merge unrelated items. Skip empty input.",
     "- Keep any text in square brackets, such as [EMAIL_1] or [NAME_2], exactly as written.",
     "- Keep it professional, not inflated: no \"successfully\", \"comprehensive\", \"robust\", \"leveraged\", \"delved\", \"seamlessly\", no em dashes, no exclamation marks, no marketing tone.",
     "Return ONLY JSON with exactly these keys, each an array of strings:",

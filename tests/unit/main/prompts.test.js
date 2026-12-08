@@ -12,7 +12,7 @@ const sha = s => createHash("sha256").update(s).digest("hex");
 // Update these only when the wording is meant to change.
 describe("prompt text", () => {
   it("has not changed by accident", () => {
-    expect(sha(PROMPT)).toBe("98f79864efd72952687c3f2fb30728fd9ec3a5457385539d83169745a2c7f0f3");
+    expect(sha(PROMPT)).toBe("f62d2caad6d525c74bb0676439d6423f23a0714647e8009c3c6edef1cbbaa455");
     expect(sha(LOCAL_PROMPT)).toBe("6dec93b989dd8036e69a07276d615034b7e32ca5fa883d2320523605eb10707c");
     expect(sha(KEEP_PLACEHOLDERS)).toBe("ab706764e980dc929e2dde4bdea0147db90da78d1169aea3ee07cdcf52152ce8");
     expect(sha(JSON.stringify(BUILT_IN_EXAMPLES))).toBe("4d05d2bdf75c5f4bbd2b3299f3a48ceeb4500f066393711cb6f18bd14d765655");
@@ -43,6 +43,9 @@ describe("prompt wording", () => {
   it("tells the model not to add a purpose or reason", () => {
     expect(PROMPT).toContain('Never add a purpose, reason or detail the note does not give, such as "to ensure", "to improve", "correctly", "including" or "focusing on".');
     expect(LOCAL_PROMPT).toContain("Never add numbers, results, causes, purposes, people or tools the note does not mention.");
+  });
+  it("does not let the cloud model add what a note only implies", () => {
+    expect(PROMPT).not.toMatch(/clearly imply/);
   });
   it("no longer contains the padded example sentence", () => {
     expect(PROMPT).not.toContain("covering how Java objects are mapped");

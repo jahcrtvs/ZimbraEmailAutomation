@@ -114,6 +114,7 @@ describe("local quality", () => {
     expect(r.source).toBe("local");
     expect(taskItems(r)).toEqual(["Fixed login.", "Wrote the unit tests."]);
     expect(r.note).toMatch(/1 of 2 sentences use the built-in rules/);
+    expect(r.rejected).toBe(1);
   });
   it("uses the built-in rules and says the AI was not used when every sentence is rejected", async () => {
     const r = await gen({ local: local(aligned(two, { tasks: ["Fixed login in 3 hours.", "Wrote 5 tests."] })) }).generate(payload({ notes: two }));
@@ -329,7 +330,7 @@ describe("checking cloud sentences", () => {
 
   it("keeps every good sentence and reports no fallbacks", async () => {
     const r = await cloud(aligned(NOTES));
-    expect(r).toMatchObject({ source: "groq", note: null });
+    expect(r).toMatchObject({ source: "groq", note: null, rejected: 0 });
     expect(taskItems(r)).toEqual(aligned(NOTES).tasks);
   });
   it("replaces only a sentence that invents a number, and says so", async () => {
@@ -340,6 +341,7 @@ describe("checking cloud sentences", () => {
     expect(taskItems(r)[2]).not.toContain("3 hours");
     expect(without(taskItems(r), 2)).toEqual(without(aligned(NOTES).tasks, 2));
     expect(r.note).toBe(`1 of ${total} sentences use the built-in rules because Groq left them out or added details your notes did not mention.`);
+    expect(r.rejected).toBe(1);
   });
   it("replaces a sentence that is about a different item", async () => {
     const [a, b, ...rest] = aligned(NOTES).tasks;

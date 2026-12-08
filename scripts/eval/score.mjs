@@ -8,11 +8,10 @@ const AI_SOURCES = new Set(["local", "gemini", "groq"]);
 const NOTHING = /^\s*(none|nothing|nil|n\/a)\W*$/i;
 const sum = (list, f) => list.reduce((n, x) => n + f(x), 0);
 
-// How many sentences the checks replaced with the built-in one. The reply's note says so, which is the only place it
-// shows: a rejected sentence and one the AI wrote word for word like the built-in one look the same in the report.
-export function rejectedCount({ source, note, items }) {
-  if (!AI_SOURCES.has(source)) return items;
-  return Number(note?.match(/^(\d+) of \d+ sentences/)?.[1] ?? 0);
+// How many sentences the checks replaced with the built-in one. A rejected sentence and one the AI wrote word for word
+// like the built-in one look the same in the report, so the count comes from the reply.
+export function rejectedCount({ source, rejected, items }) {
+  return AI_SOURCES.has(source) ? rejected ?? 0 : items;
 }
 
 // Lines each rendered sentence up with the note item it was written for.
@@ -40,7 +39,7 @@ export function scoreRun({ notes, vars, result }) {
     const unscored = !fallback && NOTHING.test(p.item);
     return { ...p, fallback, ...(unscored && { unscored }), added: fallback || unscored ? [] : addedWords(p.item, p.sentence) };
   });
-  const rejected = rejectedCount({ source: result.source, note: result.note, items: total });
+  const rejected = rejectedCount({ source: result.source, rejected: result.rejected, items: total });
   return {
     source: result.source,
     note: result.note ?? null,

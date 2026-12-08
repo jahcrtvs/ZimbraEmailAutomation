@@ -126,7 +126,7 @@ export function createGenerator({ getKey, fetchImpl = fetch, sleep = realSleep, 
         const { parsed, fallbacks, total } = applyChecks({ items, parsed: raw, builtIn: vars, partial: !!partial });
         if (total && fallbacks === total) return plain("The local AI's sentences could not be used, so the built-in text rules were used.");
         const note = fallbacks ? `${fallbacks} of ${total} sentences use the built-in rules because the local AI left them out or added details your notes did not mention.` : null;
-        return { ...ok(parsed, "local"), note };
+        return { ...ok(parsed, "local"), note, rejected: fallbacks };
       } catch (e) { failure = { code: e.code || "UNKNOWN", message: e.message }; }
     }
     const why = failure ? failure.message + " " : "";
@@ -146,7 +146,7 @@ export function createGenerator({ getKey, fetchImpl = fetch, sleep = realSleep, 
       const { parsed: checked, fallbacks, total } = applyChecks({ items: noteItems(notes), parsed, builtIn: vars });
       if (total && fallbacks === total) return plain(`${name}'s sentences could not be used, so the built-in text rules were used.`);
       const note = fallbacks ? `${fallbacks} of ${total} sentences use the built-in rules because ${name} left them out or added details your notes did not mention.` : null;
-      return { ...ok(checked, provider), note };
+      return { ...ok(checked, provider), note, rejected: fallbacks };
     } catch (e) {
       return plain(`${name} failed: ${e.message} The built-in text rules were used.`);
     }

@@ -3,7 +3,7 @@ import { builtInDraft } from "../shared/slides.js";
 import { fromISODate } from "../shared/time.js";
 import { sanitizeNotes, restore } from "../shared/sanitize.js";
 import { PROVIDER_NAMES, isCloudModel, isLoopbackUrl } from "../shared/ai.js";
-import { PROMPT, LOCAL_PROMPT, notesText, parseReply, exampleExchange, SECTION_KEYS } from "./reply.js";
+import { PROMPT, LOCAL_PROMPT, KEEP_PLACEHOLDERS, notesText, parseReply, exampleExchange, SECTION_KEYS } from "./reply.js";
 import { runLocal, localStatus, warmUp } from "./localai.js";
 import { applyChecks } from "./check.js";
 import { pickExamples } from "./examples.js";
@@ -37,8 +37,6 @@ const CLOUD = {
     reply: body => body?.choices?.[0]?.message?.content
   }
 };
-
-const KEEP_PLACEHOLDERS = `- Keep any text in square brackets, such as [EMAIL_1] or [NAME_2], exactly as written.\n`;
 
 const termsFor =(profile, ai) => [
   profile?.name, ...String(profile?.name || "").split(/\s+/), ...String(ai.privacyTerms || "").split(/[,\n]/)

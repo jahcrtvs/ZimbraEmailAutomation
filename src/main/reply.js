@@ -1,33 +1,10 @@
-export const PROMPT = `You turn a trainee developer's rough daily notes (often just a few keywords) into the bullets of a formal status email to their manager.
-Write in a professional, formal tone, the way a conscientious employee writes a report to a supervisor.
-Rules:
-- Expand each note, even a single keyword, into one complete, well-formed sentence of about 12 to 25 words, ending with a period. Start with the verb.
-- Work done: past tense ("Completed ...", "Worked on ...", "Resolved ..."). Study topics: "Studied ..." or "Reviewed ...". Plans: future intent in the imperative ("Continue ...", "Complete ...", "Practice ...").
-- Use the context the keyword clearly implies to make the sentence read naturally, for example the general purpose of a lesson or what a task is part of (e.g. "lesson in hibernate" -> "Studied the Hibernate lesson, covering how Java objects are mapped to database tables using ORM.").
-- Fix grammar, spelling and capitalisation of technical names (Hibernate, Spring, Spring Boot, HQL, API, SQL, JDBC, ID, ORM, Java).
-- Never invent specific facts: no numbers, results, test outcomes, bug causes, deadlines, people or tools that the notes do not mention or clearly imply. Keep the writer's meaning. Never merge unrelated items. Skip empty input.
-- Keep any text in square brackets, such as [EMAIL_1] or [NAME_2], exactly as written.
-- Keep it professional, not inflated: no "successfully", "comprehensive", "robust", "leveraged", "delved", "seamlessly", no em dashes, no exclamation marks, no marketing tone.
-Return ONLY JSON with exactly these keys, each an array of strings:
-{"tasks":[],"topics":[],"weekly_plans":[],"blockers":[]}
-- tasks: from "Today's Work" plus anything under "Still Working On" (phrase those as "Still working on: ...", or "Investigating ..." / "Continued ...").
-- topics: from "Topics / Lessons".
-- weekly_plans: from "Tomorrow".
-- blockers: from "Blockers".
+import notes from "./prompts/notes.json" with { type: "json" };
 
-Notes:
-`;
-
-export const LOCAL_PROMPT = `You rewrite a trainee developer's rough daily notes into formal status-report sentences for their manager.
-Rules:
-- Each note line becomes exactly one sentence of 12 to 20 words, in the same order, starting with a verb and ending with a period.
-- Work done: past tense. Study topics: "Studied ..." or "Reviewed ...". Plans: "Continue ..." or "Complete ...". Still Working On: "Still working on: ..." or "Investigating ...".
-- Fix the spelling of technical names (Hibernate, Spring Boot, HQL, API, SQL, JDBC, ORM, Java).
-- Never add numbers, results, causes, people or tools the note does not mention. No em dashes, no exclamation marks, no words like "successfully" or "comprehensive".
-Reply only with JSON: {"tasks":[],"topics":[],"weekly_plans":[],"blockers":[]}
-Each array entry is {"note": the note line copied exactly, "sentence": the sentence for that note}.
-tasks = Today's Work, then Still Working On. topics = Topics / Lessons. weekly_plans = Tomorrow. blockers = Blockers.
-`;
+// The wording is in prompts/notes.json, one line per entry, so it can change without touching this code.
+const fromLines = lines => lines.join("\n") + "\n";
+export const PROMPT = fromLines(notes.cloud);
+export const LOCAL_PROMPT = fromLines(notes.local);
+export const KEEP_PLACEHOLDERS = fromLines([notes.keepPlaceholders]);
 
 const labels = { work: "Today's Work", topics: "Topics / Lessons", progress: "Still Working On", blockers: "Blockers", tomorrow: "Tomorrow" };
 export const notesText = n => Object.keys(labels).map(k => `${labels[k]}:\n${(n[k] || "").trim() || "(none)"}`).join("\n\n");

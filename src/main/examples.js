@@ -1,6 +1,7 @@
 import { noteItems, polish } from "../shared/report.js";
 import { SECTION_KEYS } from "./reply.js";
 import { coversItem, inventsFacts } from "./check.js";
+import notes from "./prompts/notes.json" with { type: "json" };
 
 // The kind polish() uses for each reply key.
 const KIND = { tasks: "tasks", topics: "topics", weekly_plans: "plans", blockers: "blockers" };
@@ -8,16 +9,8 @@ const KIND = { tasks: "tasks", topics: "topics", weekly_plans: "plans", blockers
 // Report section titles (default template) -> the reply key that fills them.
 const TITLES = { "TASK TODAY": "tasks", "PLANS FOR THE WEEK": "weekly_plans", "TOPICS": "topics", "BLOCKERS": "blockers" };
 
-export const BUILT_IN_EXAMPLES = [
-  { section: "tasks", item: "fixed duplicate result", sentence: "Fixed the duplicate results returned by the search query so that each record now appears once." },
-  { section: "tasks", item: "worked on office repository", sentence: "Worked on the office repository, including the methods that save and retrieve records from the database." },
-  { section: "tasks", item: "wrote unit tests", sentence: "Wrote unit tests for the service methods to confirm that they behave as expected." },
-  { section: "topics", item: "lesson in hibernate", sentence: "Studied the Hibernate lesson, covering how Java objects are mapped to database tables using ORM." },
-  { section: "topics", item: "hql vs criteria", sentence: "Reviewed the differences between HQL and the Criteria API when writing queries in Hibernate." },
-  { section: "weekly_plans", item: "continue repository", sentence: "Continue work on the repository and complete the remaining data access methods." },
-  { section: "weekly_plans", item: "practice joins", sentence: "Practice writing SQL joins to retrieve related records from several database tables." },
-  { section: "blockers", item: "cannot connect to database", sentence: "Unable to connect to the database from the application, so the connection settings are being reviewed." }
-];
+// Kept in prompts/notes.json with the prompts.
+export const BUILT_IN_EXAMPLES = notes.examples;
 
 // Lines each sent report up with the notes it came from. A section is used only when its
 // sentence count equals its item count; a hand-edited report is skipped, never mismatched.

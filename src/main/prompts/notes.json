@@ -35,42 +35,42 @@
     {
       "section": "tasks",
       "item": "fixed duplicate result",
-      "sentence": "Fixed the duplicate results returned by the search query so that each record now appears once."
+      "sentence": "Fixed the duplicate results."
     },
     {
       "section": "tasks",
       "item": "worked on office repository",
-      "sentence": "Worked on the office repository, including the methods that save and retrieve records from the database."
+      "sentence": "Worked on the office repository."
     },
     {
       "section": "tasks",
       "item": "wrote unit tests",
-      "sentence": "Wrote unit tests for the service methods to confirm that they behave as expected."
+      "sentence": "Wrote the unit tests."
     },
     {
       "section": "topics",
       "item": "lesson in hibernate",
-      "sentence": "Studied the Hibernate lesson, covering how Java objects are mapped to database tables using ORM."
+      "sentence": "Studied the Hibernate lesson."
     },
     {
       "section": "topics",
       "item": "hql vs criteria",
-      "sentence": "Reviewed the differences between HQL and the Criteria API when writing queries in Hibernate."
+      "sentence": "Reviewed the differences between HQL and Criteria."
     },
     {
       "section": "weekly_plans",
       "item": "continue repository",
-      "sentence": "Continue work on the repository and complete the remaining data access methods."
+      "sentence": "Continue work on the repository."
     },
     {
       "section": "weekly_plans",
       "item": "practice joins",
-      "sentence": "Practice writing SQL joins to retrieve related records from several database tables."
+      "sentence": "Practice SQL joins."
     },
     {
       "section": "blockers",
       "item": "cannot connect to database",
-      "sentence": "Unable to connect to the database from the application, so the connection settings are being reviewed."
+      "sentence": "Unable to connect to the database."
     }
   ]
 }

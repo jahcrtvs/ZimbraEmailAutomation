@@ -7,12 +7,13 @@ import { addedWords } from "../../../src/main/check.js";
 
 const sha = s => createHash("sha256").update(s).digest("hex");
 
-// Fingerprints of the prompt text. The prompts and placeholder line are as they were written in code before they
-// moved into notes.json; the examples were rewritten on purpose. Change these only when the wording is meant to change.
+// Fingerprints of the prompt text, to catch an accidental change. The placeholder line is as it was written in code
+// before it moved into notes.json; the two prompts and the examples were reworded on purpose after the eval.
+// Update these only when the wording is meant to change.
 describe("prompt text", () => {
   it("has not changed by accident", () => {
-    expect(sha(PROMPT)).toBe("2e23f9d8f459e1b686aa5bebc72fbace12a77b8aafdc6c089409e65acaad1f15");
-    expect(sha(LOCAL_PROMPT)).toBe("7a50eefc0eda4b3e9d33c2fde6a0d941398a5f5547fcb4eedcfbcde2c22922f5");
+    expect(sha(PROMPT)).toBe("98f79864efd72952687c3f2fb30728fd9ec3a5457385539d83169745a2c7f0f3");
+    expect(sha(LOCAL_PROMPT)).toBe("6dec93b989dd8036e69a07276d615034b7e32ca5fa883d2320523605eb10707c");
     expect(sha(KEEP_PLACEHOLDERS)).toBe("ab706764e980dc929e2dde4bdea0147db90da78d1169aea3ee07cdcf52152ce8");
     expect(sha(JSON.stringify(BUILT_IN_EXAMPLES))).toBe("4d05d2bdf75c5f4bbd2b3299f3a48ceeb4500f066393711cb6f18bd14d765655");
   });
@@ -24,6 +25,34 @@ describe("built-in examples", () => {
     for (const e of BUILT_IN_EXAMPLES) {
       expect(addedWords(e.item, e.sentence).length, `${e.item} -> ${e.sentence}`).toBeLessThanOrEqual(2);
     }
+  });
+});
+
+// What the eval showed: a long word-count rule and a padded example in the prompt teach the model to pad.
+describe("prompt wording", () => {
+  const both = { cloud: PROMPT, local: LOCAL_PROMPT };
+
+  it("does not ask for sentences of a dozen words or more", () => {
+    for (const [name, text] of Object.entries(both)) expect(text, name).not.toMatch(/\b\d{2} to \d{2} words\b/);
+  });
+  it("asks for a sentence as short as the note", () => {
+    for (const [name, text] of Object.entries(both)) {
+      expect(text, name).toContain("Keep to the note's own words: a short note gets a short sentence of about 4 to 12 words.");
+    }
+  });
+  it("tells the model not to add a purpose or reason", () => {
+    expect(PROMPT).toContain('Never add a purpose, reason or detail the note does not give, such as "to ensure", "to improve", "correctly", "including" or "focusing on".');
+    expect(LOCAL_PROMPT).toContain("Never add numbers, results, causes, purposes, people or tools the note does not mention.");
+  });
+  it("no longer contains the padded example sentence", () => {
+    expect(PROMPT).not.toContain("covering how Java objects are mapped");
+    expect(PROMPT).not.toContain("Use the context the keyword clearly implies");
+  });
+  it("states how blockers and plans are written", () => {
+    expect(PROMPT).toContain("Blockers: state the problem in the present tense and do not add what is being done about it.");
+    expect(PROMPT).toContain("Plans: the imperative with no timeframe");
+    expect(LOCAL_PROMPT).toContain('Plans: an imperative such as "Continue ..." or "Complete ...", never "Plan to ...", with no timeframe.');
+    expect(LOCAL_PROMPT).toContain("Blockers: state only the problem, in the present tense.");
   });
 });
 

@@ -61,6 +61,20 @@ describe("runLocal", () => {
     await expect(runLocal({ fetchImpl: f, local, text: "t" })).rejects.toMatchObject({ code: "SERVER", message: expect.stringContaining("500") });
     expect(f.calls).toHaveLength(1);
   });
+  it("turns thinking off for a Qwen3 model, which would otherwise spend its token limit thinking", async () => {
+    for (const model of ["qwen3.5:4b", "qwen3:8b", "Qwen3-4B"]) {
+      const f = seq(chat(good));
+      await runLocal({ fetchImpl: f, local: { ...local, model }, text: "t" });
+      expect(JSON.parse(f.calls[0].init.body).reasoning_effort, model).toBe("none");
+    }
+  });
+  it("sends nothing about thinking to any other model", async () => {
+    for (const model of ["qwen2.5:3b-instruct", "qwen2.5-coder:3b", "gemma3:4b"]) {
+      const f = seq(chat(good));
+      await runLocal({ fetchImpl: f, local: { ...local, model }, text: "t" });
+      expect(JSON.parse(f.calls[0].init.body), model).not.toHaveProperty("reasoning_effort");
+    }
+  });
 });
 
 const enc = new TextEncoder();

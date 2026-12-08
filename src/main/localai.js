@@ -51,7 +51,9 @@ async function attempt(fetchImpl, local, { system, shots = [], text, counts, max
     temperature: 0.2,
     max_tokens: maxTokens ?? (counts ? 80 + 60 * total : 1024),
     keep_alive: KEEP_ALIVE,
-    response_format: { type: "json_schema", json_schema: { name: "digest", strict: true, schema: schema ?? replySchema(counts) } }
+    response_format: { type: "json_schema", json_schema: { name: "digest", strict: true, schema: schema ?? replySchema(counts) } },
+    // Qwen3 models think first. That uses up max_tokens and leaves the reply empty.
+    ...(/^qwen3/i.test(local.model) && { reasoning_effort: "none" })
   };
   if (onSentence) body.stream = true;
   let res;

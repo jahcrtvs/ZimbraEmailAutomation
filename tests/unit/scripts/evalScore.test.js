@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sentencesOf, scoreRun, summarise, reviewKeys } from "../../../scripts/eval/score.mjs";
+import { sentencesOf, scoreRun, summarise, reviewKeys, rejectedCount } from "../../../scripts/eval/score.mjs";
 import { buildVars, render, DEFAULT_TEMPLATE, EMPTY_NOTES } from "../../../src/shared/report.js";
 import { fromISODate } from "../../../src/shared/time.js";
 
@@ -33,6 +33,44 @@ describe("scoreRun", () => {
   it("counts every sentence as a fallback when the reply did not come from an AI", () => {
     const r = scoreRun({ notes, vars, result: { source: "template", blocks: blocksWith({ tasks: ai }) } });
     expect(r.pairs.every(p => p.fallback)).toBe(true);
+  });
+});
+
+describe("rejectedCount", () => {
+  const note = (n, of) => `${n} of ${of} sentences use the built-in rules because the local AI left them out or added details your notes did not mention.`;
+  it("is the number the reply's note says the checks replaced", () => {
+    expect(rejectedCount({ source: "local", note: note(2, 5), items: 5 })).toBe(2);
+    expect(rejectedCount({ source: "groq", note: note(1, 11), items: 11 })).toBe(1);
+  });
+  it("is zero when the reply has no note", () => {
+    expect(rejectedCount({ source: "local", note: null, items: 5 })).toBe(0);
+  });
+  it("is every item when the report did not come from an AI", () => {
+    expect(rejectedCount({ source: "template", note: "Could not reach the local AI server.", items: 5 })).toBe(5);
+  });
+});
+
+describe("rejected and same as the built-in sentence", () => {
+  const ai = ["Fixed the login page to improve speed.", vars.tasks[1]];
+  const run = note => scoreRun({ notes, vars, result: { source: "local", note, blocks: blocksWith({ tasks: ai }) } });
+
+  it("counts a sentence equal to the built-in one as the AI agreeing with the rule when nothing was rejected", () => {
+    expect(run(null)).toMatchObject({ rejected: 0, same: 2 });
+  });
+  it("takes the rejected ones from the note and counts the other built-in text as the same", () => {
+    expect(run("1 of 3 sentences use the built-in rules because the local AI left them out or added details your notes did not mention.")).toMatchObject({ rejected: 1, same: 1 });
+  });
+  it("counts a whole report that did not come from an AI as rejected", () => {
+    const r = scoreRun({ notes, vars, result: { source: "template", note: "Could not reach the local AI server.", blocks: blocksWith({}) } });
+    expect(r).toMatchObject({ rejected: 3, same: 0 });
+  });
+  it("is totalled in the summary, with the rates", () => {
+    const aiRun = run(null);
+    const down = scoreRun({ notes, vars, result: { source: "template", note: "x", blocks: blocksWith({}) } });
+    const s = summarise([{ seconds: 1, scored: aiRun }, { seconds: 1, scored: down }]);
+    expect(s).toMatchObject({ rejected: 3, same: 2, fallbacks: 5 });
+    expect(s.rejectedRate).toBeCloseTo(3 / 6);
+    expect(s.sameRate).toBeCloseTo(2 / 6);
   });
 });
 

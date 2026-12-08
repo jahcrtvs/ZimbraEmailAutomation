@@ -33,7 +33,7 @@ const payload = (over = {}) => ({ notes: NOTES, template: DEFAULT_TEMPLATE, prof
 let calls, entries;
 beforeEach(() => { calls = []; entries = []; });
 const audit = { record: e => entries.push(e) };
-const route = ({ local = () => chat(aligned(NOTES)), groq = () => chat(good), gemini = () => geminiReply(good) } = {}) => async (url, init) => {
+const route = ({ local = () => chat(aligned(NOTES)), groq = () => chat(aligned(NOTES)), gemini = () => geminiReply(aligned(NOTES)) } = {}) => async (url, init) => {
   calls.push({ url, init });
   const h = url.includes("localhost") ? local : url.includes("groq.com") ? groq : url.includes("googleapis") ? gemini : null;
   if (!h) throw new Error("unexpected url " + url);
@@ -231,17 +231,23 @@ describe("asking before the cloud", () => {
 
 describe("sending to the cloud", () => {
   it("mode cloud skips local, sends sanitised notes, restores them, and logs the send without content", async () => {
-    const groq = () => chat({ tasks: ["Emailed [EMAIL_1] about the issue."], topics: [], weekly_plans: [], blockers: [] });
+    const groq = () => chat(aligned(NOTES, { tasks: aligned(NOTES).tasks.map(t => t.replace("boss@corp.example", "[EMAIL_1]")) }));
     const r = await gen({ groq }, { groq: "GKEY" }).generate(payload({ mode: "cloud" }));
     expect(r).toMatchObject({ status: "ok", source: "groq", note: null });
-    expect(taskItems(r)).toEqual(["Emailed boss@corp.example about the issue."]);
+    expect(taskItems(r)).toEqual(aligned(NOTES).tasks);
     expect(hits("localhost")).toHaveLength(0);
     const sent = hits("groq.com")[0];
     expect(sent.url).toBe("https://api.groq.com/openai/v1/chat/completions");
     expect(sent.init.headers.Authorization).toBe("Bearer GKEY");
     const body = JSON.parse(sent.init.body);
     expect(body.model).toBe(GROQ_MODEL);
-    expect(body.response_format).toEqual({ type: "json_object" });
+    expect(body.response_format).toEqual({
+      type: "json_schema",
+      json_schema: {
+        name: "digest", strict: true,
+        schema: { type: "object", properties: Object.fromEntries(["tasks", "topics", "weekly_plans", "blockers"].map(k => [k, { type: "array", items: { type: "string" } }])), required: ["tasks", "topics", "weekly_plans", "blockers"], additionalProperties: false }
+      }
+    });
     expect(body.messages[0].content).toContain("[EMAIL_1]");
     expect(body.messages[0].content).not.toContain("boss@corp.example");
     expect(body.messages[0].content).not.toContain("Cruz");
@@ -253,14 +259,20 @@ describe("sending to the cloud", () => {
     const content = JSON.parse(hits("groq.com")[0].init.body).messages[0].content;
     expect(content.split("Notes:\n")[1]).not.toMatch(/hibernate/i);
   });
-  it("restores a placeholder the model re-cased and leaves one it invented", async () => {
-    const groq = () => chat({ tasks: ["Emailed [email_1] and [EMAIL_9]."], topics: [], weekly_plans: [], blockers: [] });
+  it("restores a placeholder the model re-cased", async () => {
+    const groq = () => chat(aligned(NOTES, { tasks: aligned(NOTES).tasks.map(t => t.replace("boss@corp.example", "[email_1]")) }));
     const r = await gen({ groq }, { groq: "K" }).generate(payload({ mode: "cloud" }));
-    expect(taskItems(r)).toEqual(["Emailed boss@corp.example and [EMAIL_9]."]);
+    expect(taskItems(r)).toEqual(aligned(NOTES).tasks);
+  });
+  it("treats a placeholder the model invented as an invented detail and uses the built-in sentence", async () => {
+    const tasks = aligned(NOTES).tasks.map(t => t.replace("boss@corp.example about it", "[EMAIL_1] and [EMAIL_9]"));
+    const r = await gen({ groq: () => chat(aligned(NOTES, { tasks })) }, { groq: "K" }).generate(payload({ mode: "cloud" }));
+    expect(taskItems(r).join("\n")).not.toContain("[EMAIL_9]");
+    expect(r.note).toMatch(/^1 of \d+ sentences use the built-in rules/);
   });
   it("copes when the model drops every placeholder", async () => {
     const r = await gen({}, { groq: "K" }).generate(payload({ mode: "cloud" }));
-    expect(taskItems(r)).toEqual(["Did A."]);
+    expect(taskItems(r)).toEqual(aligned(NOTES).tasks);
   });
   it("sends automatically when the user opted in, and logs why", async () => {
     const r = await gen({ local: down }, { groq: "K" }).generate(payload({ ai: aiSettings({ fallback: { provider: "groq", auto: true } }) }));
@@ -273,7 +285,10 @@ describe("sending to the cloud", () => {
     const sent = hits("googleapis")[0];
     expect(sent.url).toContain(`${MODEL_IDS.flash}:generateContent`);
     expect(sent.init.headers["x-goog-api-key"]).toBe("GEMKEY");
-    expect(JSON.parse(sent.init.body).contents[0].parts[0].text).not.toContain("boss@corp.example");
+    const body = JSON.parse(sent.init.body);
+    expect(body.contents[0].parts[0].text).not.toContain("boss@corp.example");
+    expect(body.generationConfig).toEqual({ responseMimeType: "application/json", temperature: 0.2 });
+    expect(body).not.toHaveProperty("systemInstruction");
   });
   it("falls back to the built-in rules with a note when the cloud call fails", async () => {
     const r = await gen({ groq: () => res("bad key", 401, "Unauthorized") }, { groq: "K" }).generate(payload({ mode: "cloud" }));
@@ -286,7 +301,7 @@ describe("sending to the cloud", () => {
     expect(r.note).toMatch(/Groq failed: Groq returned an unexpected response/);
   });
   it("retries transient cloud errors with 1000 then 3000 ms waits", async () => {
-    const replies = [res("x", 503, "UNAVAILABLE"), res("x", 429, "Too Many"), chat(good)];
+    const replies = [res("x", 503, "UNAVAILABLE"), res("x", 429, "Too Many"), chat(aligned(NOTES))];
     let n = 0; const waits = [];
     const g = createGenerator({ getKey: () => "K", fetchImpl: route({ groq: () => replies[n++] }), sleep: async ms => { waits.push(ms); }, audit });
     const r = await g.generate(payload({ mode: "cloud" }));
@@ -304,6 +319,55 @@ describe("sending to the cloud", () => {
     const r = await gen({}, {}).generate(payload({ mode: "cloud" }));
     expect(r.source).toBe("template");
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("checking cloud sentences", () => {
+  const total = Object.values(noteItems(NOTES)).flat().length;
+  const cloud = reply => gen({ groq: () => chat(reply) }, { groq: "K" }).generate(payload({ mode: "cloud" }));
+  const without = (list, i) => list.filter((_, n) => n !== i);
+
+  it("keeps every good sentence and reports no fallbacks", async () => {
+    const r = await cloud(aligned(NOTES));
+    expect(r).toMatchObject({ source: "groq", note: null });
+    expect(taskItems(r)).toEqual(aligned(NOTES).tasks);
+  });
+  it("replaces only a sentence that invents a number, and says so", async () => {
+    const tasks = aligned(NOTES).tasks;
+    tasks[2] = "Fixed the duplicate results within 3 hours.";
+    const r = await cloud(aligned(NOTES, { tasks }));
+    expect(r.source).toBe("groq");
+    expect(taskItems(r)[2]).not.toContain("3 hours");
+    expect(without(taskItems(r), 2)).toEqual(without(aligned(NOTES).tasks, 2));
+    expect(r.note).toBe(`1 of ${total} sentences use the built-in rules because Groq left them out or added details your notes did not mention.`);
+  });
+  it("replaces a sentence that is about a different item", async () => {
+    const [a, b, ...rest] = aligned(NOTES).tasks;
+    const r = await cloud(aligned(NOTES, { tasks: [b, a, ...rest] }));
+    expect(r.source).toBe("groq");
+    expect(r.note).toMatch(/^2 of \d+ sentences/);
+    expect(taskItems(r).slice(2)).toEqual(rest);
+  });
+  it("uses the built-in sentences for a section that comes back with the wrong number of sentences", async () => {
+    const builtIn = taskItems(await gen().generate(payload({ mode: "template" })));
+    const r = await cloud(aligned(NOTES, { tasks: ["Only one."] }));
+    expect(r.source).toBe("groq");
+    expect(taskItems(r)).toEqual(builtIn);
+    expect(r.note).toMatch(new RegExp(`^${builtIn.length} of ${total} sentences`));
+  });
+  it("uses the built-in rules and says the AI was not used when nothing is usable", async () => {
+    const r = await cloud({ tasks: ["x"], topics: ["x"], weekly_plans: ["x"], blockers: [] });
+    expect(r.source).toBe("template");
+    expect(r.note).toBe("Groq's sentences could not be used, so the built-in text rules were used.");
+    expect(taskItems(r)).toEqual(taskItems(await gen().generate(payload({ mode: "template" }))));
+  });
+  it("checks a Gemini reply the same way", async () => {
+    const tasks = aligned(NOTES).tasks;
+    tasks[2] = "Fixed the duplicate results within 3 hours.";
+    const g = gen({ gemini: () => geminiReply(aligned(NOTES, { tasks })) }, { gemini: "K" });
+    const r = await g.generate(payload({ mode: "cloud", ai: aiSettings({ fallback: { provider: "gemini", auto: false } }) }));
+    expect(r.source).toBe("gemini");
+    expect(r.note).toMatch(/^1 of \d+ sentences use the built-in rules because Gemini/);
   });
 });
 

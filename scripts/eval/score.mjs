@@ -4,6 +4,8 @@ import { addedWords, addedWordsRate } from "../../src/main/check.js";
 // Section titles of the default template, in order, and the key each is filled from.
 const SECTIONS = [["TASK TODAY", "tasks"], ["PLANS FOR THE WEEK", "weekly_plans"], ["TOPICS", "topics"], ["BLOCKERS", "blockers"]];
 const AI_SOURCES = new Set(["local", "gemini", "groq"]);
+// There is nothing in a "none" item to reword, so any sentence for it adds words. It is left out of the added-words score.
+const NOTHING = /^\s*(none|nothing|nil|n\/a)\W*$/i;
 const sum = (list, f) => list.reduce((n, x) => n + f(x), 0);
 
 // Lines each rendered sentence up with the note item it was written for.
@@ -33,7 +35,8 @@ export function scoreRun({ notes, vars, result }) {
     mismatched,
     pairs: pairs.map(p => {
       const fallback = !fromAi || p.sentence === vars[p.section]?.[p.index];
-      return { ...p, fallback, added: fallback ? [] : addedWords(p.item, p.sentence) };
+      const unscored = !fallback && NOTHING.test(p.item);
+      return { ...p, fallback, ...(unscored && { unscored }), added: fallback || unscored ? [] : addedWords(p.item, p.sentence) };
     })
   };
 }
@@ -41,7 +44,7 @@ export function scoreRun({ notes, vars, result }) {
 // runs: [{ seconds, scored }]. Added words are counted on the AI's own sentences only.
 export function summarise(runs) {
   const pairs = runs.flatMap(r => r.scored.pairs);
-  const ai = addedWordsRate(pairs.filter(p => !p.fallback).map(p => ({ item: p.item, sentence: p.sentence })));
+  const ai = addedWordsRate(pairs.filter(p => !p.fallback && !p.unscored).map(p => ({ item: p.item, sentence: p.sentence })));
   const items = sum(runs, r => r.scored.items), lost = sum(runs, r => r.scored.lost);
   const fallbacks = pairs.filter(p => p.fallback).length;
   const seconds = runs.map(r => r.seconds);

@@ -36,6 +36,28 @@ describe("scoreRun", () => {
   });
 });
 
+describe("an item that says there is nothing", () => {
+  const nothing = { ...EMPTY_NOTES, work: "fixed login", blockers: "none" };
+  const nothingVars = buildVars(nothing, { name: "T", role: "R" }, fromISODate("2026-12-08"), "long");
+  const run = word => scoreRun({
+    notes: { ...nothing, blockers: word }, vars: { ...nothingVars, blockers: [word] },
+    result: { source: "local", blocks: render(DEFAULT_TEMPLATE, { ...nothingVars, blockers: ["No blockers were encountered today."] }) }
+  });
+  it("is not scored, because any sentence for it adds words", () => {
+    for (const word of ["none", "Nothing.", "nil", "N/A"]) {
+      expect(run(word).pairs.find(p => p.section === "blockers"), word).toMatchObject({ fallback: false, unscored: true, added: [] });
+    }
+  });
+  it("is left out of the added-words totals but still counts as an item", () => {
+    const s = summarise([{ seconds: 1, scored: run("none") }]);
+    expect(s).toMatchObject({ items: 2, aiSentences: 0, withAdded: 0, addedRate: 0 });
+  });
+  it("does not exempt a real blocker", () => {
+    const real = scoreRun({ notes, vars, result: { source: "local", blocks: blocksWith({ tasks: ["Fixed the login page to improve speed.", vars.tasks[1]] }) } });
+    expect(real.pairs[0].unscored).toBeUndefined();
+  });
+});
+
 describe("summarise", () => {
   const withAi = scoreRun({ notes, vars, result: { source: "local", blocks: blocksWith({ tasks: ["Fixed the login page to improve speed.", vars.tasks[1]] }) } });
   const builtIn = scoreRun({ notes, vars, result: { source: "template", blocks: blocksWith({}) } });

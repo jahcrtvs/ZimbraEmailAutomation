@@ -1,0 +1,137 @@
+[
+  {
+    "id": "single-keywords",
+    "covers": ["keyword"],
+    "notes": {
+      "work": "hibernate\njoins\ntesting",
+      "topics": "jpa",
+      "tomorrow": "repository"
+    }
+  },
+  {
+    "id": "full-phrases",
+    "covers": ["phrase"],
+    "notes": {
+      "work": "fixed the duplicate results in the criteria query\nwrote unit tests for the service layer",
+      "topics": "difference between HQL and Criteria API",
+      "tomorrow": "continue the office repository\nfinish the embedded id mapping"
+    }
+  },
+  {
+    "id": "typos",
+    "covers": ["typo"],
+    "notes": {
+      "work": "fixd duplcate reslt\nworked on repositroy",
+      "topics": "hibernte lesson",
+      "tomorrow": "contnue repository"
+    }
+  },
+  {
+    "id": "lowercase-tech-names",
+    "covers": ["lowercase-tech"],
+    "notes": {
+      "work": "setup spring boot\nconfigured postgresql connection\ntested rest api with postman",
+      "topics": "jpa and mvc basics\njunit mockito",
+      "tomorrow": "docker basics"
+    }
+  },
+  {
+    "id": "still-working-on",
+    "covers": ["progress"],
+    "notes": {
+      "work": "built login page",
+      "progress": "still having issue with embedded id\nstill working on pagination"
+    }
+  },
+  {
+    "id": "blockers",
+    "covers": ["blockers"],
+    "notes": {
+      "work": "worked on database connection",
+      "blockers": "cannot connect to database\nwaiting for access to the shared repository"
+    }
+  },
+  {
+    "id": "no-blockers",
+    "covers": ["none-blocker"],
+    "notes": {
+      "work": "reviewed jdbc exercise",
+      "blockers": "none"
+    }
+  },
+  {
+    "id": "topics-only",
+    "covers": ["empty-sections"],
+    "notes": {
+      "topics": "lesson in hibernate"
+    }
+  },
+  {
+    "id": "homework-in-tomorrow",
+    "covers": ["homework"],
+    "notes": {
+      "topics": "spring security overview",
+      "tomorrow": "homework: finish exercise 4\nread chapter on jwt\nreview slides"
+    }
+  },
+  {
+    "id": "padding-prone",
+    "covers": ["padding-prone"],
+    "notes": {
+      "work": "fixed bug\nupdated code\nmeeting",
+      "topics": "lesson",
+      "tomorrow": "continue"
+    }
+  },
+  {
+    "id": "numbers-stated",
+    "covers": ["numbers"],
+    "notes": {
+      "work": "fixed 2 bugs in login page\nsolved exercise 5",
+      "tomorrow": "start exercise 6"
+    }
+  },
+  {
+    "id": "many-items",
+    "covers": ["many-items"],
+    "notes": {
+      "work": "created employee entity\nmapped department table\nadded save method\nadded find by id method\nwrote repository tests\nfixed null pointer in update",
+      "topics": "entity mapping\none to many relationships\ncascade types",
+      "tomorrow": "add delete method\nwrite service layer\nstart controller",
+      "blockers": "test database resets between runs\nunsure about cascade on delete"
+    }
+  },
+  {
+    "id": "names-in-notes",
+    "covers": ["names"],
+    "notes": {
+      "work": "paired with Maria on the repository\nsent report to the trainer",
+      "blockers": "waiting for feedback from Mr Santos"
+    }
+  },
+  {
+    "id": "bullets-and-caps",
+    "covers": ["bullets"],
+    "notes": {
+      "work": "- DEBUGGED LOGIN\n• reviewed PR comments\n* Updated readme",
+      "tomorrow": "- Merge branch"
+    }
+  },
+  {
+    "id": "long-note",
+    "covers": ["long-note"],
+    "notes": {
+      "work": "worked on the office repository: added the save and update methods, tested them against the local database and fixed the mapping for the employee table",
+      "topics": "how hibernate maps a java class to a table and how the session manages the entities loaded from it"
+    }
+  },
+  {
+    "id": "mixed-tense",
+    "covers": ["mixed-tense"],
+    "notes": {
+      "work": "will continue repository later\nlearning about joins",
+      "progress": "stuck on left join",
+      "tomorrow": "tomorrow practice joins"
+    }
+  }
+]

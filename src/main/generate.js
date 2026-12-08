@@ -19,6 +19,15 @@ const RETRY_STATUS = new Set([429, 500, 503]);
 const RETRY_WAITS = [1000, 3000];
 const realSleep = ms => new Promise(r => setTimeout(r, ms));
 
+// Groq's strict mode needs every property required and no extra ones, and does not document array lengths.
+// The number of sentences per section is checked on the reply instead.
+const GROQ_SCHEMA = {
+  type: "object",
+  properties: Object.fromEntries(SECTION_KEYS.map(k => [k, { type: "array", items: { type: "string" } }])),
+  required: SECTION_KEYS,
+  additionalProperties: false
+};
+
 const CLOUD = {
   gemini: {
     request: (key, model, text) => ({
@@ -32,7 +41,7 @@ const CLOUD = {
     request: (key, _model, text) => ({
       url: GROQ_ENDPOINT,
       headers: { Authorization: `Bearer ${key}` },
-      body: { model: GROQ_MODEL, messages: [{ role: "user", content: text }], temperature: 0.2, response_format: { type: "json_object" } }
+      body: { model: GROQ_MODEL, messages: [{ role: "user", content: text }], temperature: 0.2, response_format: { type: "json_schema", json_schema: { name: "digest", strict: true, schema: GROQ_SCHEMA } } }
     }),
     reply: body => body?.choices?.[0]?.message?.content
   }
@@ -134,7 +143,10 @@ export function createGenerator({ getKey, fetchImpl = fetch, sleep = realSleep, 
       audit.record({ provider, reason: failure ? failure.code : "user-requested", chars: text.length });
       const parsed = parseReply(await call(provider, ai.geminiModel, PROMPT + text), name);
       for (const k of Object.keys(parsed)) parsed[k] = parsed[k].map(x => restore(x, s.map));
-      return ok(parsed, provider);
+      const { parsed: checked, fallbacks, total } = applyChecks({ items: noteItems(notes), parsed, builtIn: vars });
+      if (total && fallbacks === total) return plain(`${name}'s sentences could not be used, so the built-in text rules were used.`);
+      const note = fallbacks ? `${fallbacks} of ${total} sentences use the built-in rules because ${name} left them out or added details your notes did not mention.` : null;
+      return { ...ok(checked, provider), note };
     } catch (e) {
       return plain(`${name} failed: ${e.message} The built-in text rules were used.`);
     }

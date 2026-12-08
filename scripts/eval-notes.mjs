@@ -3,6 +3,8 @@
 //   Local models run through Ollama. Without --models the default model is used.
 //   EVAL_HISTORY=<history.json> adds your own sent notes as a separate group. They are only sent to the local model.
 //   EVAL_CLOUD=gemini|groq with EVAL_CLOUD_KEY=<key> runs the cloud path on the committed sets only.
+// Columns: "rejected" is the share of items where the checks replaced the AI's sentence (or no AI answered);
+// "= rule" is the share where the AI wrote the built-in sentence itself; the added-word columns count the AI's other sentences.
 // Writes the sentences and a hand-review sheet to scripts/eval/out/, which git ignores.
 import fs from "node:fs";
 import path from "node:path";
@@ -65,12 +67,12 @@ for (const t of targets) {
 
 const pct = x => (x * 100).toFixed(0).padStart(3) + " %";
 const row = (name, ...cols) => String(name).padEnd(26) + cols.map(c => String(c).padStart(10)).join("");
-console.log(row("model / group", "reports", "items", "fallback", "AI sent.", "w/ added", "added/sen", "s mean", "s max"));
+console.log(row("model / group", "reports", "items", "rejected", "= rule", "AI sent.", "w/ added", "added/sen", "s mean", "s max"));
 for (const r of results) {
   for (const group of [...new Set(r.runs.map(x => x.group))]) {
     const s = summarise(r.runs.filter(x => x.group === group));
-    console.log(row(`${r.label} / ${group}`, s.reports, s.items, pct(s.fallbackRate), s.aiSentences, pct(s.addedRate), s.addedMean.toFixed(2), s.secondsMean.toFixed(1), s.secondsMax.toFixed(1)));
-    if (s.mismatched) console.log(`  ${s.mismatched} section(s) had a different number of sentences than notes; their items count as fallbacks.`);
+    console.log(row(`${r.label} / ${group}`, s.reports, s.items, pct(s.rejectedRate), pct(s.sameRate), s.aiSentences, pct(s.addedRate), s.addedMean.toFixed(2), s.secondsMean.toFixed(1), s.secondsMax.toFixed(1)));
+    if (s.mismatched) console.log(`  ${s.mismatched} section(s) had a different number of sentences than notes; their items count as rejected.`);
   }
   if (r.unavailable) console.log(`  Not from the AI: ${r.unavailable}`);
 }
@@ -86,7 +88,7 @@ const keys = reviewKeys(fixtures, parseInt(o.review, 10) || 0);
 const sheet = keys.map((k, n) => {
   const lines = results.map(r => {
     const p = r.runs.find(x => x.id === k.id && x.run === 1)?.scored.pairs.find(x => x.section === k.section && x.index === k.index);
-    const mark = !p ? "(no sentence)" : p.fallback ? "(built-in rule) " + p.sentence : p.sentence + (p.added.length ? `  [added: ${p.added.join(", ")}]` : "");
+    const mark = !p ? "(no sentence)" : p.fallback ? "(built-in rule text) " + p.sentence : p.sentence + (p.added.length ? `  [added: ${p.added.join(", ")}]` : "");
     return `- ${r.label}: ${mark}`;
   });
   return [`### ${n + 1}. ${k.id} / ${k.section}: "${k.item}"`, ...lines, "- Verdict (faithful / padded / wrong item):", ""].join("\n");

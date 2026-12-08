@@ -13,17 +13,17 @@ describe("parseReply with {note, sentence} entries", () => {
 });
 
 describe("local prompt", () => {
-  it("is much shorter than the cloud prompt and asks for 12 to 20 words, one sentence per note", () => {
+  it("is much shorter than the cloud prompt and asks for one sentence per note", () => {
     expect(LOCAL_PROMPT.length).toBeLessThan(PROMPT.length * 0.8);
-    expect(LOCAL_PROMPT).toContain("12 to 20 words");
     expect(LOCAL_PROMPT).toContain("exactly one sentence");
     expect(LOCAL_PROMPT).toContain('{"tasks":[],"topics":[],"weekly_plans":[],"blockers":[]}');
   });
   it("does not contain the notes marker, so the fixed text stays cacheable", () => {
     expect(LOCAL_PROMPT).not.toContain("Notes:");
   });
-  it("leaves the cloud prompt as it was", () => {
-    expect(PROMPT).toContain("12 to 25 words");
+  it("still asks the cloud model for the same JSON shape", () => {
+    expect(PROMPT).toContain("Return ONLY JSON with exactly these keys, each an array of strings:");
+    expect(PROMPT).toContain('{"tasks":[],"topics":[],"weekly_plans":[],"blockers":[]}');
   });
 });
 

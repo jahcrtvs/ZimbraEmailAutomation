@@ -11,10 +11,13 @@ export const DEFAULTS = () => ({
   schedule: [],
   audit: [],
   notifications: [],
+  // Days that reminder mails in Zimbra listed as missing, and the ones the user hid. ISO dates only.
+  missed: { dates: [], dismissed: [] },
   template: { id: "daily-digest", name: "Daily Digest", body: DEFAULT_TEMPLATE, variables: [...VARIABLES] },
   settings: {
     general: { defaultSendTime: "5:00 PM" },
     alarm: { enabled: false, time: "4:30 PM" },
+    missed: { enabled: false },
     profile: { name: "", role: "" },
     email: { defaultRecipient: "manager@company.com", defaultSubject: "Daily Digest - {date}", dateFormat: "long" },
     zimbra: { url: ZIMBRA_URL },
@@ -61,13 +64,16 @@ export function createStore(dir) {
       return def;
     }
   }
+  const watchers = [];
+  const onWrite = fn => watchers.push(fn);
   function write(name, data) {
     check(name);
     const tmp = file(name) + ".tmp";
     fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
     fs.renameSync(tmp, file(name));
+    for (const fn of watchers) fn(name, read(name));
   }
   function update(name, fn) { const next = fn(read(name)); write(name, next); return next; }
   const readAll = () => Object.fromEntries(Object.keys(DEFAULTS()).map(n => [n, read(n)]));
-  return { read, write, update, readAll };
+  return { read, write, update, readAll, onWrite };
 }

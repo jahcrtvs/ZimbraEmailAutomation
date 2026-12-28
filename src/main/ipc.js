@@ -12,7 +12,7 @@ const wrap = fn => async (_e, ...args) => {
 };
 const httpUrl = u => { let p; try { p = new URL(u); } catch { throw new Error("Invalid URL."); } if (!/^https?:$/.test(p.protocol)) throw new Error("Only http(s) URLs are allowed."); return u; };
 
-export function registerIpc({ ipcMain, store, secrets, generator, scheduler, zimbra, send, update, shell, notifications, pickSlides = async () => null, log = () => {}, onSettingsSaved = () => {} }) {
+export function registerIpc({ ipcMain, store, secrets, generator, scheduler, zimbra, send, update, shell, notifications, missed, pickSlides = async () => null, log = () => {}, onSettingsSaved = () => {} }) {
   const h = (ch, fn) => ipcMain.handle(ch, wrap(fn));
   const checkProvider = p => { if (!AI_PROVIDERS.includes(p)) throw new Error("Unknown provider."); return p; };
   // The renderer never supplies AI settings: what gets sent, and where, is decided from the stored settings.
@@ -69,6 +69,8 @@ export function registerIpc({ ipcMain, store, secrets, generator, scheduler, zim
   h("notifications:addError", ({ title, body } = {}) => notifications.add({ kind: "error", title: String(title || "Something went wrong").slice(0, 120), body: String(body || "").slice(0, 500) }));
   h("notifications:markAllRead", () => notifications.markAllRead());
   h("notifications:clear", () => notifications.clear());
+  h("missed:check", ({ auto } = {}) => missed.check({ auto: !!auto }));
+  h("missed:dismiss", date => missed.dismiss(date));
   // The address comes from the checker, never from the renderer.
   h("update:download", async () => { await shell.openExternal(update.downloadUrl); return true; });
   // The Zimbra address is the saved one, never one the renderer sends.

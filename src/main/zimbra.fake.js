@@ -7,6 +7,11 @@ export function createFakeZimbra(dir) {
   return {
     async checkSession() { return "connected"; },
     async openPage() {},
+    // Tests put reminder mails in reminders.json.
+    async readReminders() {
+      const mails = path.join(dir, "reminders.json");
+      return fs.existsSync(mails) ? JSON.parse(fs.readFileSync(mails, "utf8")) : [];
+    },
     async prepareMessage(msg, onStep = () => {}) {
       onStep(1); onStep(2);
       const all = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];

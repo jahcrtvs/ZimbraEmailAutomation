@@ -8,6 +8,7 @@ import { createAudit } from "./audit.js";
 import { createScheduler } from "./scheduler.js";
 import { createNotifications } from "./notifications.js";
 import { createAlarm } from "./alarm.js";
+import { createMissed } from "./missed.js";
 import { createZimbra } from "./zimbra.js";
 import { createFakeZimbra } from "./zimbra.fake.js";
 import { createChrome } from "./chrome.js";
@@ -48,7 +49,7 @@ else {
     const send = (ch, payload) => { if (win && !win.isDestroyed()) win.webContents.send(ch, payload); };
     const chrome = createChrome({ profileDir: join(dir, "chrome-profile"), launch: (profile, opts) => chromium.launchPersistentContext(profile, opts) });
     app.on("before-quit", () => { chrome.close(); });
-    const zimbra = process.env.DD_TEST ? createFakeZimbra(dir) : createZimbra({ getContext: () => chrome.context() });
+    const zimbra = process.env.DD_TEST ? createFakeZimbra(dir) : createZimbra({ getContext: () => chrome.context(), isOpen: () => chrome.isOpen() });
     const notifications = createNotifications({
       store,
       popup: (title, body) => {
@@ -67,10 +68,11 @@ else {
       onChange: items => send("schedule:changed", items)
     });
     const alarm = createAlarm({ store, notifications });
+    const missed = createMissed({ store, notifications, readReminders: o => zimbra.readReminders({ ...o, url: store.read("settings").zimbra.url }) });
     // Tests must not depend on the website being reachable; the checker treats a failed request as "up to date".
     const update = createUpdateChecker({ baseUrl: UPDATE_SITE, version: app.getVersion(), fetchImpl: process.env.DD_TEST ? async () => { throw new Error("network disabled in tests"); } : undefined });
     const applyLogin = settings => app.setLoginItemSettings({ openAtLogin: !!settings.app.startWithWindows && !process.env.DD_TEST });
-    registerIpc({ ipcMain, store, secrets, generator, scheduler, zimbra, shell, send, update, notifications, pickSlides, log: crash.log, onSettingsSaved: applyLogin });
+    registerIpc({ ipcMain, store, secrets, generator, scheduler, zimbra, shell, send, update, notifications, missed, pickSlides, log: crash.log, onSettingsSaved: applyLogin });
     // Load the local model now so the first report does not wait for it. Best effort.
     generator.warmUp(store.read("settings").ai.local);
     applyLogin(store.read("settings"));

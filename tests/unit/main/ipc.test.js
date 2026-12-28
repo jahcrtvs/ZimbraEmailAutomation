@@ -29,7 +29,7 @@ describe("ipc", () => {
   it("loads everything plus hasKey", async () => {
     const r = await call("store:load");
     expect(r.ok).toBe(true);
-    expect(Object.keys(r.value).sort()).toEqual(["audit", "draft", "hasKey", "history", "notifications", "schedule", "settings", "template"]);
+    expect(Object.keys(r.value).sort()).toEqual(["audit", "draft", "hasKey", "history", "missed", "notifications", "schedule", "settings", "template"]);
   });
   it("checks for updates and opens only the checker's download address", async () => {
     expect(await call("update:check")).toEqual({ ok: true, value: { state: "ok" } });
@@ -164,5 +164,12 @@ describe("ipc", () => {
     deps.secrets.hasKey = () => true; deps.secrets.getKey = () => "SECRET";
     registerIpc(deps);
     expect(JSON.stringify(await call("store:load"))).not.toContain("SECRET");
+  });
+  it("checks and dismisses missed days, passing on only the auto flag", async () => {
+    const asked = [];
+    registerIpc({ ...deps, missed: { check: async o => { asked.push(o); return { checked: true, dates: [], dismissed: [] }; }, dismiss: d => ({ dates: [], dismissed: [d] }) } });
+    expect(await call("missed:check", { auto: 1, url: "https://evil" })).toEqual({ ok: true, value: { checked: true, dates: [], dismissed: [] } });
+    expect(asked).toEqual([{ auto: true }]);
+    expect((await call("missed:dismiss", "2026-12-24")).value.dismissed).toEqual(["2026-12-24"]);
   });
 });

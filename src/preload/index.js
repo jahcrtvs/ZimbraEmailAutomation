@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld("api", {
     clear: () => call("notifications:clear"),
     onChanged: on("notifications:changed")
   },
+  missed: { check: o => call("missed:check", o), dismiss: date => call("missed:dismiss", date) },
   logError: e => call("log:error", e),
   generate: p => call("ai:generate", p),
   onGenerateProgress: on("ai:progress"),

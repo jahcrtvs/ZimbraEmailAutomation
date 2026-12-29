@@ -18,7 +18,7 @@ import { createUpdateChecker } from "./update.js";
 import { registerIpc } from "./ipc.js";
 import { createCrashLog, catchUncaught, watchRenderer } from "./crash.js";
 import { blocksToText, subjectFor } from "../shared/report.js";
-import { fromISODate } from "../shared/time.js";
+import { fromISODate, toISODate } from "../shared/time.js";
 
 // The Daily Digest website: /api/version says whether this build is current, /api/download serves the installer.
 const UPDATE_SITE = process.env.DD_UPDATE_SITE || "https://daily-digest-eight-pearl.vercel.app";
@@ -52,10 +52,11 @@ else {
     const zimbra = process.env.DD_TEST ? createFakeZimbra(dir) : createZimbra({ getContext: () => chrome.context(), isOpen: () => chrome.isOpen() });
     const notifications = createNotifications({
       store,
-      popup: (title, body) => {
+      popup: (title, body, kind) => {
         if (!Notification.isSupported()) return;
+        const date = toISODate(new Date());
         const n = new Notification({ title, body });
-        n.on("click", () => { if (win && !win.isDestroyed()) { win.restore(); win.show(); win.focus(); } });
+        n.on("click", () => { if (win && !win.isDestroyed()) { win.restore(); win.show(); win.focus(); if (kind === "alarm") send("checkin:open", { date, auto: false }); } });
         n.show();
       },
       onChange: list => send("notifications:changed", list)
@@ -67,7 +68,17 @@ else {
       notify: (title, body, kind = "reminder") => { try { notifications.add({ kind, title, body }, { show: true }); } catch (e) { crash.log("notify", e); } },
       onChange: items => send("schedule:changed", items)
     });
-    const alarm = createAlarm({ store, notifications });
+    // Brings the window up for the check-in without taking the keyboard from what the user is typing.
+    const alarm = createAlarm({
+      store, notifications,
+      onAlarm: date => {
+        if (!win || win.isDestroyed()) return;
+        send("checkin:open", { date, auto: true });
+        if (win.isFocused()) return;
+        // showInactive alone restores it behind a maximised app; the on/off topmost lifts it above.
+        win.showInactive(); win.setAlwaysOnTop(true); win.setAlwaysOnTop(false); win.flashFrame(true);
+      }
+    });
     const missed = createMissed({ store, notifications, readReminders: o => zimbra.readReminders({ ...o, url: store.read("settings").zimbra.url }) });
     // Tests must not depend on the website being reachable; the checker treats a failed request as "up to date".
     const update = createUpdateChecker({ baseUrl: UPDATE_SITE, version: app.getVersion(), fetchImpl: process.env.DD_TEST ? async () => { throw new Error("network disabled in tests"); } : undefined });
@@ -84,6 +95,7 @@ else {
     });
     win.removeMenu();
     win.once("ready-to-show", () => win.show());
+    win.on("focus", () => win.flashFrame(false));
     // Keep running (minimised) while digests are scheduled or the alarm is on so the timers can fire, and while the
     // Zimbra Chrome window is open, because quitting closes it and would lose an unsent message.
     win.on("close", e => {
@@ -108,7 +120,8 @@ else {
     else win.loadFile(join(__dirname, "../renderer/index.html"));
 
     scheduler.start();
-    alarm.start();
+    // The page must be listening before the alarm can open the check-in in it.
+    ipcMain.once("page:ready", () => alarm.start());
   }).catch(e => {
     // Without this the app would fail to start with no window and no message.
     crash.log("startup", e);

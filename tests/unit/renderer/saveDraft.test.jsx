@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { useApp } from "../../../src/renderer/src/useApp.js";
 import { DEFAULTS } from "../../../src/main/store.js";
+import { toISODate } from "../../../src/shared/time.js";
 
 const noop = () => () => {};
 const blocks = [{ type: "section", title: "TASK TODAY", items: ["Worked on Hibernate."] }, { type: "text", text: "Regards," }];
@@ -33,6 +34,16 @@ const generated = async () => {
 };
 
 afterEach(() => { delete window.api; });
+
+describe("check-in bridge", () => {
+  it("says it is ready once, after loading", async () => {
+    let calls = 0;
+    window.api = { ...fakeApi({}), checkin: { ready: () => { calls++; } } };
+    const h = await open();
+    act(() => h.result.current.a.setNotes(notes));
+    expect(calls).toBe(1);
+  });
+});
 
 describe("Save as Draft", () => {
   it("saves the generated Report and reopens it after a restart", async () => {
@@ -75,11 +86,14 @@ describe("Save as Draft", () => {
   });
   it("drops the saved Report once the digest is scheduled", async () => {
     const disk = {};
-    window.api = fakeApi(disk);
+    const sent = [];
+    window.api = { ...fakeApi(disk), schedule: { onChanged: noop, upsert: async i => { sent.push(i); return [i]; } } };
     const h = await generated();
     await act(() => h.result.current.a.saveDraft());
     await act(() => h.result.current.a.confirmSchedule({ date: new Date(2099, 0, 1), time: "5:00 PM", to: "m@c.com" }));
     expect(h.result.current.s.digestStatus).toBe("scheduled");
+    // The send date is another day; the reminder must know which day this digest is for.
+    expect(sent[0].digestDate).toBe(toISODate(new Date()));
     await act(() => new Promise(r => setTimeout(r, 700)));
     expect(disk.draft.report).toBeNull();
   });

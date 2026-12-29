@@ -25,6 +25,11 @@ describe("notifications", () => {
     n.add({ kind: "alarm", title: "B", body: "b" }, { show: true });
     expect(popups).toEqual([["B", "b"]]);
   });
+  it("tells the popup what kind it is", () => {
+    const kinds = [];
+    createNotifications({ store, popup: (_t, _b, kind) => kinds.push(kind) }).add({ kind: "alarm", title: "B" }, { show: true });
+    expect(kinds).toEqual(["alarm"]);
+  });
   it("adds a keyed notification only once", () => {
     n.add({ kind: "update", key: "update:1.2.0", title: "U" });
     n.add({ kind: "update", key: "update:1.2.0", title: "U" }, { show: true });

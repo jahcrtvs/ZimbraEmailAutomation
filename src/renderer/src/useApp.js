@@ -83,6 +83,9 @@ export function useApp() {
     return () => { off(); offStep(); offProgress(); offNotes(); clear(); };
   }, []);
 
+  // The main process holds the alarm until the page can hear it.
+  React.useEffect(() => { if (ready) api().checkin?.ready(); }, [ready]);
+
   // ---- update check: on launch, then every few hours while the app stays open
   React.useEffect(() => {
     if (!ready || !api().update) return;
@@ -200,7 +203,7 @@ export function useApp() {
           up({ modal: null }); toast("Schedule updated."); return;
         }
         const id = c.curId || uid();
-        const item = { id, ...sch, subject: subject(c), status: "scheduled", blocks: c.blocks };
+        const item = { id, ...sch, digestDate: toISODate(c.date), subject: subject(c), status: "scheduled", blocks: c.blocks };
         disk(await api().schedule.upsert(itemToDisk(item)));
         up({ schedule: sch, digestStatus: "scheduled", stage: "review", modal: null, curId: id, draftReport: null });
         toast(editId ? "Schedule updated." : "Digest scheduled for " + sch.time + ".");

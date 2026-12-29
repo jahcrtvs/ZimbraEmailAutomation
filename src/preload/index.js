@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld("api", {
     onChanged: on("notifications:changed")
   },
   missed: { check: o => call("missed:check", o), dismiss: date => call("missed:dismiss", date) },
+  checkin: { onOpen: on("checkin:open"), ready: () => ipcRenderer.send("page:ready") },
   logError: e => call("log:error", e),
   generate: p => call("ai:generate", p),
   onGenerateProgress: on("ai:progress"),

@@ -22,7 +22,11 @@ export function createAlarm({ store, notifications, now = () => new Date(), inte
     const key = "alarm:" + today + (repeat ? ":" + repeat : "");
     // Kept here too, so clearing the list does not set the same alarm off again.
     if (key === last) return;
-    const said = store.read("notifications").some(n => n.key === key);
+    const list = store.read("notifications");
+    // Past the last hour (plus a late timer) only a first reminder may go off, not another after sleep or a restart.
+    const started = k => k?.startsWith("alarm:" + today);
+    if (t - dueAt(today, LAST) > 60000 && (started(last) || list.some(n => started(n.key)))) return;
+    const said = list.some(n => n.key === key);
     last = key;
     if (said) return;
     try {

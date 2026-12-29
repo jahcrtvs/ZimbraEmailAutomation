@@ -80,6 +80,33 @@ describe("alarm", () => {
     for (let m = 21 * 60; m < 24 * 60; m++) { clock = new Date(2026, 9, 28, 0, m); alarm.tick(); }
     expect(popups).toHaveLength(1);
   });
+  it("stays quiet after 8:30 PM once reminded, even after a gap or a restart", () => {
+    turnOn();
+    clock = new Date(2026, 9, 28, 17, 0);
+    alarm.tick();
+    const opened = [];
+    const notifications = createNotifications({ store, now: () => clock, popup: (t, b) => popups.push([t, b]) });
+    const restarted = createAlarm({ store, notifications, now: () => clock, onAlarm: d => opened.push(d) });
+    clock = new Date(2026, 9, 28, 23, 0);
+    alarm.tick(); restarted.tick();
+    expect(popups).toHaveLength(1);
+    expect(opened).toEqual([]);
+  });
+  it("stays quiet after a gap when the notifications were cleared", () => {
+    turnOn();
+    alarm.tick();
+    store.write("notifications", []);
+    clock = new Date(2026, 9, 28, 23, 0);
+    alarm.tick();
+    expect(popups).toHaveLength(1);
+  });
+  it("still gives the 8:30 PM reminder when the timer is a little late", () => {
+    turnOn();
+    alarm.tick();
+    clock = new Date(2026, 9, 28, 20, 30, 30);
+    alarm.tick();
+    expect(popups).toHaveLength(2);
+  });
   it("does not go off again right after the notifications are cleared", () => {
     turnOn();
     alarm.tick();

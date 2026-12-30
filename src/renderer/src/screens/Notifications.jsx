@@ -1,6 +1,7 @@
 import React from "react";
 import * as DS from "../ds";
 import { PageHeader } from "../Shell.jsx";
+import { toISODate } from "@shared/time.js";
 const D = () => DS;
 const KIND={update:{label:"Updates",icon:"download",color:"var(--status-info)"},alarm:{label:"Alarms",icon:"alarm-clock",color:"var(--orange-500)"},error:{label:"Errors",icon:"circle-alert",color:"var(--status-danger)"},reminder:{label:"Reminders",icon:"bell",color:"var(--status-success)"}};
 export function NotificationsScreen({s,a}){
@@ -26,7 +27,7 @@ export function NotificationsScreen({s,a}){
             <div style={{font:"var(--text-helper)",color:"var(--fg-3)",marginTop:4}}>{new Date(n.at).toLocaleString()}</div>
           </div>
           {n.kind==="update"&&<Button size="sm" variant="outline" icon="download" onClick={a.downloadUpdate}>Download</Button>}
-          {n.kind==="alarm"&&<Button size="sm" variant="outline" onClick={a.newDigest}>Write digest</Button>}
+          {n.kind==="alarm"&&<Button size="sm" variant="outline" onClick={()=>a.openCheckin({date:toISODate(new Date(n.at))})}>Write digest</Button>}
         </div>;})}
       </div>}
     </div>

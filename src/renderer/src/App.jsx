@@ -9,6 +9,7 @@ import { TemplatesScreen } from "./screens/Templates.jsx";
 import { SettingsScreen } from "./screens/Settings.jsx";
 import { NotificationsScreen } from "./screens/Notifications.jsx";
 import { UpdateBanner, UpdateRequired } from "./screens/UpdateGate.jsx";
+import { CheckinModal } from "./screens/Checkin.jsx";
 import { Onboarding } from "./screens/Onboarding.jsx";
 import { CrashScreen } from "./screens/CrashScreen.jsx";
 import { ScheduleModal, SendModal, PrepareModal, LoginModal, ZimbraErrorDialog, ZimbraStatusModal, ConfirmCancel, ConfirmRegen, MissedDialog, ViewModal, CloudConsentDialog, SlidesModal, SlidesConsentDialog } from "./screens/dialogs.jsx";
@@ -42,6 +43,7 @@ export function App() {
       {mt === "cancelSched" && <ConfirmCancel s={s} a={a} />}
       {mt === "regen" && <ConfirmRegen a={a} />}
       {mt === "missed" && <MissedDialog s={s} a={a} />}
+      {mt === "checkin" && <CheckinModal key={s.modal.date} s={s} a={a} />}
       {mt === "view" && <ViewModal s={s} a={a} />}
       {mt === "cloud" && s.cloudAsk && <CloudConsentDialog s={s} a={a} />}
       {mt === "slides" && s.slidesDlg && <SlidesModal s={s} a={a} />}

@@ -2,6 +2,7 @@ import React from "react";
 import { fmt, toISODate, fromISODate, formatTime } from "@shared/time.js";
 import { hasNotes, EMPTY_NOTES, SAMPLE_NOTES, DEFAULT_TEMPLATE, subjectFor, blocksToText } from "@shared/report.js";
 import { mergeNotes } from "@shared/slides.js";
+import { digestDay } from "@shared/missed.js";
 import { PROVIDER_NAMES } from "@shared/ai.js";
 import { itemFromDisk, itemToDisk, historyFromDisk, historyToDisk } from "./persist.js";
 
@@ -20,8 +21,18 @@ const initial = () => ({
   digestStatus: "none", schedule: { date: new Date(), time: "5:00 PM", to: "" }, items: [], modal: null, zimbra: false, toast: null,
   genAt: null, savedAt: null, sentAt: null, history: [], historySel: null, template: DEFAULT_TEMPLATE,
   settings: null, hasKey: { gemini: false, groq: false }, genStep: 0, prepStep: 0, testing: false, testingAI: false, curId: null, genError: null, modalDetails: null, modalCode: null,
-  update: null, updateDismissed: false, aiSource: null, aiNote: null, cloudAsk: null, audit: [], localStatus: null, checkingLocal: false, genLines: [], notifications: [], draftReport: null, tour: null, slidesDlg: null, slidesAsk: null, slidesNote: null
+  missed: { dates: [], dismissed: [] }, checkingMissed: false, update: null, updateDismissed: false, aiSource: null, aiNote: null, cloudAsk: null, audit: [], localStatus: null, checkingLocal: false, genLines: [], notifications: [], draftReport: null, tour: null, slidesDlg: null, slidesAsk: null, slidesNote: null
 });
+// Everything that belongs to one digest, so that the next one starts clean.
+const freshDigest = () => { const now = new Date(); return { page: "new", stage: "form", notes: { ...EMPTY_NOTES }, blocks: [], draft: {}, digestStatus: "none", savedAt: null, sentAt: null, curId: null, date: now, today: now, modal: null, genError: null, aiSource: null, aiNote: null, cloudAsk: null, genLines: [], draftReport: null, slidesDlg: null, slidesAsk: null, slidesNote: null }; };
+// Notes that already went into a digest, or whose day is off, can be replaced without asking.
+const finished = c => {
+  const day = toISODate(c.date);
+  return ["scheduled", "sent"].includes(c.digestStatus)
+    || c.history.some(h => toISODate(h.date) === day && Object.keys(EMPTY_NOTES).every(k => (h.notes?.[k] || "") === (c.notes[k] || "")))
+    || c.items.some(i => ["scheduled", "prepared"].includes(i.status) && digestDay({ date: toISODate(i.date), digestDate: i.digestDate }) === day)
+    || c.missed.dismissed.includes(day);
+};
 // A saved draft Report is reopened only if it has sentences to show.
 const validReport = r => r && Array.isArray(r.blocks) && r.blocks.length > 0 ? r : null;
 
@@ -61,13 +72,14 @@ export function useApp() {
   // ---- boot
   React.useEffect(() => {
     let off = () => {}, offStep = () => {}, offProgress = () => {}, offNotes = () => {};
+    const offCheckin = api().checkin?.onOpen?.(o => a.openCheckin(o)) || (() => {});
     api().store.load().then(async d => {
       const settings = d.settings;
       const today = new Date();
       // Restore a back-filled digest date from the draft; never a future one.
       const saved = /^\d{4}-\d{2}-\d{2}$/.test(d.draft.date || "") && hasNotes(d.draft.notes) && d.draft.date < toISODate(today) ? fromISODate(d.draft.date) : today;
       const report = hasNotes(d.draft.notes) ? validReport(d.draft.report) : null;
-      setS(p => ({ ...p, settings, tour: settings.app.onboarded ? null : 0, hasKey: d.hasKey, audit: d.audit, template: d.template.body, today, date: saved, notifications: d.notifications || [],
+      setS(p => ({ ...p, settings, tour: settings.app.onboarded ? null : 0, hasKey: d.hasKey, audit: d.audit, template: d.template.body, today, date: saved, notifications: d.notifications || [], missed: d.missed,
         notes: { ...EMPTY_NOTES, ...d.draft.notes }, digestStatus: report ? "ready" : hasNotes(d.draft.notes) ? "draft" : "none",
         ...(report ? { stage: "review", blocks: report.blocks, aiSource: report.aiSource || null, aiNote: report.aiNote || null, genAt: report.genAt || null, savedAt: report.savedAt || null, draftReport: report } : {}),
         history: d.history.map(historyFromDisk), items: d.schedule.map(itemFromDisk),
@@ -80,7 +92,7 @@ export function useApp() {
     offStep = api().zimbra.onStep(n => up({ prepStep: n }));
     offProgress = api().onGenerateProgress?.(p => up(prev => prev.stage === "generating" ? { genLines: [...prev.genLines, p.sentence] } : {})) || (() => {});
     offNotes = api().notifications?.onChanged(notifications => up({ notifications })) || (() => {});
-    return () => { off(); offStep(); offProgress(); offNotes(); clear(); };
+    return () => { off(); offStep(); offProgress(); offNotes(); offCheckin(); clear(); };
   }, []);
 
   // The main process holds the alarm until the page can hear it.
@@ -102,6 +114,17 @@ export function useApp() {
     const t = setTimeout(() => api().store.save("draft", { notes: s.notes, date: toISODate(s.date), report: s.draftReport }).catch(failed("save your notes")), 600);
     return () => clearTimeout(t);
   }, [s.notes, s.date, s.draftReport, ready]);
+
+  // The autosave waits 600 ms, so words typed just before quitting are saved here.
+  React.useEffect(() => {
+    if (!ready) return;
+    const save = () => { const c = ref.current; api().store.save("draft", { notes: c.notes, date: toISODate(c.date), report: c.draftReport }).catch(() => {}); };
+    window.addEventListener("pagehide", save);
+    return () => window.removeEventListener("pagehide", save);
+  }, [ready]);
+
+  // A report being written for the old notes must not land on the new ones.
+  const dropGeneration = () => { clear(); genId.current++; };
 
   async function runPrepare({ to, subj, blocks, forCur }) {
     clear();
@@ -125,7 +148,49 @@ export function useApp() {
     },
     clearNotifications: () => api().notifications.clear().catch(failed("clear notifications")),
     newDigest: () => { const c = ref.current; if (["none", "sent"].includes(c.digestStatus)) a.resetDigest(); else up({ page: "new" }); },
-    resetDigest: () => { clear(); const now = new Date(); up(p => ({ page: "new", stage: "form", notes: { ...EMPTY_NOTES }, blocks: [], draft: {}, digestStatus: "none", savedAt: null, sentAt: null, curId: null, date: now, today: now, modal: null, genError: null, aiSource: null, aiNote: null, cloudAsk: null, genLines: [], draftReport: null, slidesDlg: null, slidesAsk: null, slidesNote: null })); api().store.save("draft", { notes: { ...EMPTY_NOTES }, report: null }).catch(failed("clear your notes")); },
+    resetDigest: () => { dropGeneration(); up(freshDigest()); api().store.save("draft", { notes: { ...EMPTY_NOTES }, report: null }).catch(failed("clear your notes")); },
+    // auto: opened by the hourly reminder rather than by the user, so it gives way to whatever is on screen.
+    openCheckin({ date, auto = false }) {
+      const c = ref.current, open = c.modal?.t;
+      // The cloud question has to be answered first, or the report would never finish.
+      if (open === "cloud") return;
+      if (auto && ((open && open !== "checkin") || c.tour != null || c.update?.state === "required")) return;
+      if (auto && open === "checkin" && c.modal.date === date) return;
+      const same = toISODate(c.date) === date;
+      if (same && ["review", "editing", "generating"].includes(c.stage)) {
+        // Leaving another page would lose what is typed there, so only the user's own click does that.
+        if (!auto) up({ page: "new", modal: null });
+        return;
+      }
+      if (same) {
+        if (auto && ["scheduled", "sent"].includes(c.digestStatus)) return;
+        up({ page: "new", today: new Date(), modal: { t: "checkin", date, step: 0 } });
+        return;
+      }
+      if (hasNotes(c.notes) && !finished(c)) {
+        if (!auto) up({ modal: { t: "checkin", date, step: 0, replace: true } });
+        return;
+      }
+      a.startCheckin(date);
+    },
+    startCheckin(date) {
+      dropGeneration();
+      up({ ...freshDigest(), date: fromISODate(date), modal: { t: "checkin", date, step: 0 } });
+    },
+    finishCheckin: () => { up({ modal: null }); a.run("auto"); },
+    async dayOff(date) {
+      try { up({ missed: await api().missed.dismiss(date) }); }
+      catch (e) { failed("mark the day off")(e); return; }
+      up({ modal: null });
+    },
+    async checkMissed() {
+      up({ checkingMissed: true });
+      try {
+        const { dates, dismissed } = await api().missed.check({ auto: false });
+        up({ missed: { dates, dismissed } });
+      } catch (e) { failed("check for missed days")(e); }
+      up({ checkingMissed: false });
+    },
     setNotes: notes => up(p => ({ notes, digestStatus: p.digestStatus === "none" ? "draft" : p.digestStatus })),
     setDate: date => up({ date }),
     fillSample:() => up({ notes: { ...SAMPLE_NOTES }, digestStatus: "draft" }),
@@ -295,6 +360,8 @@ export function useApp() {
     const h = e => {
       if (!(e.metaKey || e.ctrlKey)) return;
       const c = ref.current, k = e.key.toLowerCase();
+      // The shortcuts would act on the screen behind the check-in.
+      if (c.modal?.t === "checkin") { if (["n", "s", "enter"].includes(k)) e.preventDefault(); return; }
       if (k === "n") { e.preventDefault(); a.newDigest(); }
       else if (k === "enter" && c.page === "new" && ["form", "error"].includes(c.stage)) { e.preventDefault(); a.generate(); }
       else if (k === "s" && e.shiftKey) { e.preventDefault(); if (c.stage === "review" && c.digestStatus === "ready") a.openSchedule(false); }

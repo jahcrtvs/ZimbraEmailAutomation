@@ -27,6 +27,11 @@ describe("store", () => {
     expect(out[0].status).toBe("prepared");
     expect(store.read("schedule")[0].status).toBe("prepared");
   });
+  it("keeps each prepared day and the day marked off", () => {
+    const prepared = [{ date: "2026-10-26", notes: { work: "a" } }, { date: "2026-10-27", notes: { work: "b" } }], off = prepared[1];
+    store.write("draft", { notes: { work: "b" }, prepared, off });
+    expect(store.read("draft")).toMatchObject({ prepared, off });
+  });
   it("survives a corrupt file: defaults returned, bad file kept", () => {
     fs.writeFileSync(path.join(dir, "draft.json"), '{"notes": {"work": "abc"');
     expect(store.read("draft").notes.work).toBe("");

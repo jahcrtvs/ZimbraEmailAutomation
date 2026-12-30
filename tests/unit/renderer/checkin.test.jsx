@@ -221,6 +221,7 @@ describe("finished notes do not block today", () => {
   it("after the day was marked off", async () => {
     half(monday);
     disk.missed = { dates: [], dismissed: [monday] };
+    disk.draft.off = { date: monday, notes: notes() };
     await opensEmpty();
   });
   it("but notes changed after that day was sent still do", async () => {
@@ -548,5 +549,173 @@ describe("check-in guards and small details", () => {
     expect(screen.queryByText("same day plan")).toBeNull();
     type("work"); click(/Next/);
     expect(screen.queryByText("write the tests")).toBeNull();
+  });
+});
+
+// The app as it was on an earlier day. Only the date is faked, so waiting still works.
+const onDay = iso => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(fromISODate(iso)); };
+
+describe("work the reminder must not erase", () => {
+  afterEach(() => { vi.useRealTimers(); });
+  // Yesterday's digest is sent, and its report is still on screen.
+  const sentWithReport = () => {
+    half(ago(1), "w");
+    disk.draft.report = { blocks };
+    disk.history = [sent(ago(1), emptyNotes("w"))];
+  };
+  const editBox = () => document.querySelector("main textarea");
+
+  it("leaves an unsaved edit of an earlier day's sent report", async () => {
+    sentWithReport();
+    await start();
+    click("Edit");
+    fireEvent.change(editBox(), { target: { value: "typed by hand" } });
+    await ask(today, true);
+    expect(dialog()).toBeNull();
+    expect(editBox().value).toBe("typed by hand");
+  });
+  it("asks before the user's own click replaces that edit", async () => {
+    sentWithReport();
+    await start();
+    click("Edit");
+    await ask(today);
+    expect(replacePrompt()).not.toBeNull();
+  });
+  it("leaves an earlier day's report while it is being written", async () => {
+    half(ago(1), "w");
+    disk.history = [sent(ago(1), emptyNotes("w"))];
+    generate = vi.fn(() => new Promise(() => {}));
+    await start();
+    await act(async () => click(/Generate Digest/));
+    await ask(today, true);
+    expect(dialog()).toBeNull();
+    expect(screen.getByText("Generating report…")).toBeTruthy();
+  });
+  it("leaves a report edited by hand after its notes went into a digest", async () => {
+    sentWithReport();
+    await start();
+    click("Edit");
+    fireEvent.change(editBox(), { target: { value: "typed by hand" } });
+    click(/Save Changes/);
+    await ask(today, true);
+    expect(dialog()).toBeNull();
+    expect(screen.getByText("typed by hand")).toBeTruthy();
+  });
+  it("leaves a report saved as a draft after its notes went into a digest", async () => {
+    sentWithReport();
+    await start();
+    await ask(today, true);
+    expect(dialog()).toBeNull();
+    expect(screen.getByText("Done.")).toBeTruthy();
+  });
+  it.each([["kept in this session", async () => {}], ["kept after a restart", async () => { await pagehide(); await restart(); }]])("leaves notes written after the day was marked off, %s", async (_, then) => {
+    onDay(monday);
+    await start();
+    await ask(monday);
+    await act(async () => click("I'm off today"));
+    fireEvent.change(screen.getByRole("textbox", { name: /Today's Work/ }), { target: { value: "worked anyway" } });
+    await then();
+    vi.useRealTimers();
+    await ask(today, true);
+    expect(dialog()).toBeNull();
+    expect(screen.getByDisplayValue("worked anyway")).toBeTruthy();
+  });
+  it("replaces notes left as they were when the day was marked off, also after a restart", async () => {
+    onDay(monday);
+    await start();
+    await ask(monday);
+    type("half a thought");
+    await act(async () => click("I'm off today"));
+    await pagehide();
+    await restart();
+    vi.useRealTimers();
+    await ask(today, true);
+    expect(box().value).toBe("");
+  });
+  it("leaves notes whose scheduled email was missed and then cancelled", async () => {
+    let changed;
+    window.api.schedule.onChanged = cb => { changed = cb; return () => {}; };
+    window.api.schedule.setStatus = async (id, status) => (disk.schedule = disk.schedule.map(i => i.id === id ? { ...i, status } : i));
+    disk.settings.general.defaultSendTime = "11:59 PM";
+    await start();
+    await writeReportFor(monday);
+    click(/Schedule Send/);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Schedule" })));
+    await act(async () => changed(disk.schedule.map(i => ({ ...i, status: "missed" }))));
+    await act(async () => click("Cancel"));
+    await ask(today, true);
+    expect(dialog()).toBeNull();
+    await pagehide();
+    expect(disk.draft.notes.work).toBe("work");
+  });
+  it.each([["in this session", async () => {}], ["after a restart", async () => { await pagehide(); await restart(); }]])("still knows today was prepared once an earlier day is prepared too, %s", async (_, then) => {
+    const sendNow = async () => { click("Send Now"); await act(async () => click(/Prepare in Zimbra/)); click("Close"); };
+    await start();
+    await writeReportFor(today);
+    await sendNow();
+    await writeReportFor(monday);
+    await sendNow();
+    await then();
+    await ask(today, true);
+    expect(dialog()).toBeNull();
+  });
+  it("does not move on while Ctrl+Enter is held down", async () => {
+    await start();
+    await ask();
+    type("work");
+    fireEvent.keyDown(box(), { key: "Enter", ctrlKey: true });
+    expect(fireEvent.keyDown(box(), { key: "Enter", ctrlKey: true, repeat: true })).toBe(false);
+    question("Did you learn or study anything?");
+  });
+});
+
+// Behaviour that already worked and had no test.
+describe("reminder details", () => {
+  afterEach(() => { vi.useRealTimers(); });
+  it("keeps the page and the focus when it starts a new day", async () => {
+    half(monday, "w");
+    disk.history = [sent(monday, emptyNotes("w"))];
+    await start();
+    click(/History/);
+    const button = screen.getByRole("button", { name: /History/ });
+    act(() => button.focus());
+    const before = document.querySelector("main").textContent;
+    await ask(today, true);
+    expect(box().value).toBe("");
+    expect(document.querySelector("main").textContent).toBe(before);
+    expect(document.activeElement).toBe(button);
+  });
+  it("does not open over a required update", async () => {
+    window.api.update = { check: async () => ({ state: "required", latest: "9.0.0", version: "1.0.0" }) };
+    await start();
+    await screen.findByRole("alertdialog");
+    await ask(today, true);
+    expect(dialog()).toBeNull();
+  });
+  it("saves what was prepared without waiting for the app to close", async () => {
+    await start();
+    await writeReportFor(today);
+    click("Send Now");
+    await act(async () => click(/Prepare in Zimbra/));
+    await waitFor(() => expect(disk.draft.prepared).toMatchObject([{ date: today, notes: { work: "work" } }]), { timeout: 2000 });
+  });
+  const hook = async () => {
+    let app;
+    const Harness = () => { app = useApp(); return null; };
+    render(<Harness />);
+    await waitFor(() => expect(app.ready).toBe(true));
+    return () => app;
+  };
+  it("adds a day marked off to the missed state", async () => {
+    const app = await hook();
+    await act(() => app().a.dayOff(today));
+    expect(app().s.missed.dismissed).toEqual([today]);
+  });
+  it("moves today on when the same day is opened after midnight", async () => {
+    onDay(monday);
+    const app = await hook();
+    vi.useRealTimers();
+    act(() => app().a.openCheckin({ date: monday }));
+    expect(toISODate(app().s.today)).toBe(today);
   });
 });

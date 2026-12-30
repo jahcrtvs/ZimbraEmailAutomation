@@ -21,23 +21,27 @@ const initial = () => ({
   digestStatus: "none", schedule: { date: new Date(), time: "5:00 PM", to: "" }, items: [], modal: null, zimbra: false, toast: null,
   genAt: null, savedAt: null, sentAt: null, history: [], historySel: null, template: DEFAULT_TEMPLATE,
   settings: null, hasKey: { gemini: false, groq: false }, genStep: 0, prepStep: 0, testing: false, testingAI: false, curId: null, genError: null, modalDetails: null, modalCode: null,
-  missed: { dates: [], dismissed: [] }, prepared: null, checkingMissed: false, update: null, updateDismissed: false, aiSource: null, aiNote: null, cloudAsk: null, audit: [], localStatus: null, checkingLocal: false, genLines: [], notifications: [], draftReport: null, tour: null, slidesDlg: null, slidesAsk: null, slidesNote: null
+  missed: { dates: [], dismissed: [] }, prepared: [], off: null, checkingMissed: false, update: null, updateDismissed: false, aiSource: null, aiNote: null, cloudAsk: null, audit: [], localStatus: null, checkingLocal: false, genLines: [], notifications: [], draftReport: null, tour: null, slidesDlg: null, slidesAsk: null, slidesNote: null
 });
 // Everything that belongs to one digest, so that the next one starts clean.
 const freshDigest = () => { const now = new Date(); return { page: "new", stage: "form", notes: { ...EMPTY_NOTES }, blocks: [], draft: {}, digestStatus: "none", savedAt: null, sentAt: null, curId: null, date: now, today: now, modal: null, genError: null, aiSource: null, aiNote: null, cloudAsk: null, genLines: [], draftReport: null, slidesDlg: null, slidesAsk: null, slidesNote: null }; };
 const sameNotes = (a, b) => !!a && Object.keys(EMPTY_NOTES).every(k => (a[k] || "") === (b[k] || ""));
 // The digests already scheduled or prepared in Zimbra for a day.
 const itemsFor = (c, day) => c.items.filter(i => ["scheduled", "prepared"].includes(i.status) && digestDay({ date: toISODate(i.date), digestDate: i.digestDate }) === day);
-const hasDigest = (c, day) => c.history.some(h => toISODate(h.date) === day) || itemsFor(c, day).length > 0 || c.prepared?.date === day;
-// Notes that already went into a digest, or whose day is off, can be replaced without asking.
+const hasDigest = (c, day) => c.history.some(h => toISODate(h.date) === day) || itemsFor(c, day).length > 0 || c.prepared.some(p => p.date === day);
+// Notes that already went into a digest, or are unchanged since their day was marked off, can be replaced
+// without asking. A report being written or edited, or one saved or changed by hand, is still unfinished.
 const finished = c => {
+  if (["generating", "editing"].includes(c.stage) || c.draftReport || (c.digestStatus === "ready" && c.savedAt)) return false;
   const day = toISODate(c.date);
-  return ["scheduled", "sent"].includes(c.digestStatus)
-    || c.history.some(h => toISODate(h.date) === day && sameNotes(h.notes || {}, c.notes))
+  const same = e => e.date === day && sameNotes(e.notes, c.notes);
+  return c.history.some(h => toISODate(h.date) === day && sameNotes(h.notes || {}, c.notes))
     || itemsFor(c, day).some(i => sameNotes(i.notes, c.notes))
-    || (c.prepared?.date === day && sameNotes(c.prepared.notes, c.notes))
-    || c.missed.dismissed.includes(day);
+    || c.prepared.some(same)
+    || (!!c.off && same(c.off));
 };
+// What is kept of the digest in progress between starts.
+const draftData = c => ({ notes: c.notes, date: toISODate(c.date), report: c.draftReport, prepared: c.prepared, off: c.off });
 // A saved draft Report is reopened only if it has sentences to show.
 const validReport = r => r && Array.isArray(r.blocks) && r.blocks.length > 0 ? r : null;
 
@@ -84,7 +88,7 @@ export function useApp() {
       // Restore a back-filled digest date from the draft; never a future one.
       const saved = /^\d{4}-\d{2}-\d{2}$/.test(d.draft.date || "") && hasNotes(d.draft.notes) && d.draft.date < toISODate(today) ? fromISODate(d.draft.date) : today;
       const report = hasNotes(d.draft.notes) ? validReport(d.draft.report) : null;
-      setS(p => ({ ...p, settings, tour: settings.app.onboarded ? null : 0, hasKey: d.hasKey, audit: d.audit, template: d.template.body, today, date: saved, notifications: d.notifications || [], missed: d.missed, prepared: d.draft.prepared || null,
+      setS(p => ({ ...p, settings, tour: settings.app.onboarded ? null : 0, hasKey: d.hasKey, audit: d.audit, template: d.template.body, today, date: saved, notifications: d.notifications || [], missed: d.missed, prepared: d.draft.prepared || [], off: d.draft.off || null,
         notes: { ...EMPTY_NOTES, ...d.draft.notes }, digestStatus: report ? "ready" : hasNotes(d.draft.notes) ? "draft" : "none",
         ...(report ? { stage: "review", blocks: report.blocks, aiSource: report.aiSource || null, aiNote: report.aiNote || null, genAt: report.genAt || null, savedAt: report.savedAt || null, draftReport: report } : {}),
         history: d.history.map(historyFromDisk), items: d.schedule.map(itemFromDisk),
@@ -116,14 +120,14 @@ export function useApp() {
   React.useEffect(() => {
     if (!ready) return;
     // The saved draft Report goes along, or saving the notes would drop it.
-    const t = setTimeout(() => api().store.save("draft", { notes: s.notes, date: toISODate(s.date), report: s.draftReport, prepared: s.prepared }).catch(failed("save your notes")), 600);
+    const t = setTimeout(() => api().store.save("draft", draftData(s)).catch(failed("save your notes")), 600);
     return () => clearTimeout(t);
-  }, [s.notes, s.date, s.draftReport, s.prepared, ready]);
+  }, [s.notes, s.date, s.draftReport, s.prepared, s.off, ready]);
 
   // The autosave waits 600 ms, so words typed just before quitting are saved here.
   React.useEffect(() => {
     if (!ready) return;
-    const save = () => { const c = ref.current; api().store.save("draft", { notes: c.notes, date: toISODate(c.date), report: c.draftReport, prepared: c.prepared }).catch(() => {}); };
+    const save = () => { api().store.save("draft", draftData(ref.current)).catch(() => {}); };
     window.addEventListener("pagehide", save);
     return () => window.removeEventListener("pagehide", save);
   }, [ready]);
@@ -137,7 +141,7 @@ export function useApp() {
     up({ modal: { t: "prepare" }, prepStep: 0 });
     try {
       await api().zimbra.prepare({ to, subject: subj, body: blocksToText(blocks) });
-      up(p => ({ prepStep: 3, zimbra: true, digestStatus: forCur ? "prepared" : p.digestStatus, draftReport: forCur ? null : p.draftReport, prepared: forCur ? { date: toISODate(c.date), notes: c.notes } : p.prepared }));
+      up(p => ({ prepStep: 3, zimbra: true, digestStatus: forCur ? "prepared" : p.digestStatus, draftReport: forCur ? null : p.draftReport, prepared: forCur ? [...p.prepared.filter(x => x.date !== toISODate(c.date)), { date: toISODate(c.date), notes: c.notes }].slice(-30) : p.prepared }));
       toast("Email prepared in Zimbra.");
       return true;
     } catch (e) {
@@ -154,7 +158,7 @@ export function useApp() {
     },
     clearNotifications: () => api().notifications.clear().catch(failed("clear notifications")),
     newDigest: () => { const c = ref.current; if (["none", "sent"].includes(c.digestStatus)) a.resetDigest(); else up({ page: "new" }); },
-    resetDigest: () => { dropGeneration(); up(freshDigest()); api().store.save("draft", { notes: { ...EMPTY_NOTES }, report: null, prepared: ref.current.prepared }).catch(failed("clear your notes")); },
+    resetDigest: () => { dropGeneration(); up(freshDigest()); api().store.save("draft", { notes: { ...EMPTY_NOTES }, report: null, prepared: ref.current.prepared, off: ref.current.off }).catch(failed("clear your notes")); },
     // auto: opened by the hourly reminder rather than by the user, so it gives way to whatever is on screen.
     // again: the user was told this day already has a digest and wants another one.
     openCheckin({ date, auto = false, again = false }) {
@@ -195,7 +199,9 @@ export function useApp() {
     async dayOff(date) {
       try { up({ missed: await api().missed.dismiss(date) }); }
       catch (e) { failed("mark the day off")(e); return; }
-      up({ modal: null });
+      // Kept with the notes as they were, so anything written afterwards still counts as unfinished.
+      const c = ref.current;
+      up({ modal: null, ...(toISODate(c.date) === date ? { off: { date, notes: c.notes } } : {}) });
     },
     async checkMissed() {
       up({ checkingMissed: true });
@@ -263,7 +269,7 @@ export function useApp() {
     async saveDraft() {
       const c = ref.current;
       const report = { blocks: c.blocks, aiSource: c.aiSource, aiNote: c.aiNote, genAt: c.genAt, savedAt: c.savedAt, at: formatTime(new Date()) };
-      try { await api().store.save("draft", { notes: c.notes, date: toISODate(c.date), report, prepared: c.prepared }); }
+      try { await api().store.save("draft", draftData({ ...c, draftReport: report })); }
       catch (e) { failed("save the draft")(e); return; }
       up({ draftReport: report });
       toast("Draft saved. It opens here next time.");

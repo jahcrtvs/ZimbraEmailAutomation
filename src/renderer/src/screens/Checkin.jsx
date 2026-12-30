@@ -44,7 +44,7 @@ export function CheckinModal({ s, a }) {
       {step > 0 && <Button variant="ghost" onClick={() => go(step - 1)}>Back</Button>}
       <Button variant="primary" disabled={blocked} kbd="Ctrl+↵" onClick={next}>{last ? "Write my report" : empty && step > 0 ? "Skip" : "Next"}</Button>
     </>}>
-    <div onKeyDown={e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); next(); } }}>
+    <div onKeyDown={e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!e.repeat) next(); } }}>
       <Textarea key={q.key} label={(past && q.past) || q.ask} hint={step > 0 ? "Optional" : undefined} helper="Rough words are fine. One thing per line." rows={4} textareaRef={box} value={value} onChange={v => a.setNotes({ ...s.notes, [q.key]: v })} placeholder={q.hint} />
       {plan && <div style={{ marginTop: 14, font: "var(--text-helper)", color: "var(--fg-3)" }}>Your last digest said you would work on:
         <div style={{ marginTop: 4, color: "var(--fg-2)", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{plan}</div></div>}

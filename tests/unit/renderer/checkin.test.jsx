@@ -25,8 +25,8 @@ beforeEach(() => {
   errors = vi.fn(async () => []);
   window.api = {
     store: { load: async () => ({ ...structuredClone(disk), hasKey: { gemini: false, groq: false } }), save: async (name, data) => { disk[name] = structuredClone(data); return true; } },
-    schedule: { onChanged: noop },
-    zimbra: { onStep: noop, check: async () => "connected" },
+    schedule: { onChanged: noop, upsert: async item => (disk.schedule = [...disk.schedule.filter(i => i.id !== item.id), structuredClone(item)]) },
+    zimbra: { onStep: noop, check: async () => "connected", prepare: async () => true },
     onGenerateProgress: noop,
     notifications: { onChanged: noop, addError: errors, markAllRead: async () => [] },
     checkin: { onOpen: cb => { open = cb; return () => {}; }, ready: () => {} },
@@ -215,7 +215,7 @@ describe("finished notes do not block today", () => {
   });
   it("when an old day's digest is scheduled for today", async () => {
     half(monday);
-    disk.schedule = [{ id: "s", date: today, digestDate: monday, time: "11:59 PM", recipient: "a@b.co", subject: "S", status: "scheduled", blocks, createdAt: "x" }];
+    disk.schedule = [{ id: "s", date: today, digestDate: monday, time: "11:59 PM", recipient: "a@b.co", subject: "S", status: "scheduled", blocks, createdAt: "x", notes: notes() }];
     await opensEmpty();
   });
   it("after the day was marked off", async () => {
@@ -289,4 +289,264 @@ it("Write digest in Notifications opens the questions for that day", async () =>
   click(/Notifications/);
   click("Write digest");
   question("What did you work on that day?");
+});
+
+const writeReportFor = async date => {
+  await ask(date);
+  type("work");
+  for (let i = 0; i < 4; i++) click(/Next|Skip/);
+  await act(async () => click(/Write my report/));
+};
+const item = (status, digestDate, notes) => ({ id: "i", date: today, digestDate, time: "11:59 PM", recipient: "a@b.co", subject: "S", status, blocks, createdAt: "x", notes });
+const emptyNotes = work => ({ ...DEFAULTS().draft.notes, work });
+const replacePrompt = () => screen.queryByText("You have an unfinished digest");
+
+describe("the hourly reminder and what the user is doing", () => {
+  it("does not open over Templates, so an unsaved edit survives", async () => {
+    await start();
+    click(/Templates/);
+    fireEvent.change(document.querySelector("textarea"), { target: { value: "my unsaved format" } });
+    await ask(today, true);
+    expect(dialog()).toBeNull();
+    expect(document.querySelector("textarea").value).toBe("my unsaved format");
+  });
+  it("does not open over Settings, so an unsaved edit survives", async () => {
+    await start();
+    click(/Settings/);
+    fireEvent.change(screen.getByDisplayValue(disk.settings.email.defaultSubject), { target: { value: "my unsaved subject" } });
+    await ask(today, true);
+    expect(dialog()).toBeNull();
+    expect(screen.getByDisplayValue("my unsaved subject")).toBeTruthy();
+  });
+  it("opens over another page without leaving it", async () => {
+    await start();
+    click(/History/);
+    const before = document.querySelector("main").textContent;
+    await ask(today, true);
+    expect(dialog()).not.toBeNull();
+    expect(document.querySelector("main").textContent).toBe(before);
+  });
+  it("leaves the keyboard in the field being typed in", async () => {
+    await start();
+    const field = screen.getByRole("textbox", { name: /Topics/ });
+    act(() => field.focus());
+    await ask(today, true);
+    expect(dialog()).not.toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
+  it("moves to the answer box once the user presses Next", async () => {
+    await start();
+    await ask(today, true);
+    type("work"); click(/Next/);
+    expect(document.activeElement).toBe(box());
+  });
+  it("focuses the answer box when the user opens the window", async () => {
+    await start();
+    await ask(today, true);
+    await ask();
+    expect(document.activeElement).toBe(box());
+  });
+});
+
+describe("notes that changed after they went into a digest", () => {
+  const scheduleToday = async date => {
+    disk.settings.general.defaultSendTime = "11:59 PM";
+    await start();
+    await writeReportFor(date);
+    click(/Schedule Send/);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Schedule" })));
+  };
+  it("keeps the notes a digest was scheduled from, and replaces them silently", async () => {
+    await scheduleToday(monday);
+    expect(disk.schedule[0].notes.work).toBe("work");
+    await pagehide();
+    await restart();
+    await ask(today, true);
+    expect(box().value).toBe("");
+  });
+  it("are not erased when the scheduled digest has other words", async () => {
+    half(monday, "new words");
+    disk.schedule = [item("scheduled", monday, emptyNotes("old words"))];
+    await start();
+    await ask(today, true);
+    expect(dialog()).toBeNull();
+    expect(screen.getByDisplayValue("new words")).toBeTruthy();
+    await ask();
+    click("Keep it");
+    expect(screen.getByDisplayValue("new words")).toBeTruthy();
+  });
+  it("are not erased when a prepared item has other words", async () => {
+    half(monday, "new words");
+    disk.schedule = [item("prepared", monday, emptyNotes("old words"))];
+    await start();
+    await ask();
+    expect(replacePrompt()).not.toBeNull();
+  });
+  it("count as finished when the prepared item has the same words", async () => {
+    half(monday, "same");
+    disk.schedule = [item("prepared", monday, emptyNotes("same"))];
+    await start();
+    await ask(today, true);
+    expect(box().value).toBe("");
+  });
+});
+
+describe("Send Now, prepared but not marked sent", () => {
+  const prepare = async date => {
+    await start();
+    await writeReportFor(date);
+    click("Send Now");
+    await act(async () => click(/Prepare in Zimbra/));
+    click("Close");
+  };
+  it("lets the next day's window open in the same session", async () => {
+    await prepare(monday);
+    await ask(today, true);
+    expect(box().value).toBe("");
+  });
+  it("lets the next day's window open after a restart", async () => {
+    await prepare(monday);
+    await pagehide();
+    await restart();
+    await ask(today, true);
+    expect(box().value).toBe("");
+  });
+  it("does not ask again about today after a restart", async () => {
+    await prepare(today);
+    await pagehide();
+    await restart();
+    await ask(today, true);
+    expect(dialog()).toBeNull();
+  });
+});
+
+describe("Write digest for a day that already has one", () => {
+  it.each([
+    ["sent", () => { disk.history = [sent(monday, emptyNotes("w"))]; }],
+    ["scheduled", () => { disk.schedule = [item("scheduled", monday, emptyNotes("w"))]; }]
+  ])("warns first when it was %s, and can still write another", async (_, seed) => {
+    seed();
+    await start();
+    await ask(monday);
+    expect(screen.getByText(/was already/)).toBeTruthy();
+    expect(dialog().querySelector("textarea")).toBeNull();
+    click("Write another");
+    question("What did you work on that day?");
+  });
+  it("closes on Cancel and changes nothing", async () => {
+    disk.history = [sent(monday, emptyNotes("w"))];
+    half(today, "today's words");
+    await start();
+    await ask(monday);
+    click("Cancel");
+    expect(dialog()).toBeNull();
+    expect(screen.getByDisplayValue("today's words")).toBeTruthy();
+  });
+});
+
+it("does not replace the slides window while the slides are being sorted", async () => {
+  let done;
+  window.api.slides = { pick: async () => ({ fileName: "a.pptx", slides: 1 }), sort: () => new Promise(r => { done = r; }) };
+  await start();
+  click("Import slides");
+  await act(async () => click(/Choose file/));
+  await act(async () => click("Add to notes"));
+  await ask();
+  expect(screen.getByRole("button", { name: /Add to notes/ })).toBeTruthy();
+  await act(async () => done({ status: "ok", source: "local", draft: { topics: ["from slides"] } }));
+  expect(screen.getByDisplayValue("from slides")).toBeTruthy();
+});
+
+// Behaviour that already worked and had no test.
+describe("check-in guards and small details", () => {
+  it("does not open by itself during the tour", async () => {
+    disk.settings.app.onboarded = false;
+    await start();
+    const before = dialog().textContent;
+    await ask(today, true);
+    expect(dialog().textContent).toBe(before);
+  });
+  it("keeps the current question when the reminder fires again for the same day", async () => {
+    await start();
+    await ask(today, true);
+    type("work"); click(/Next/);
+    await ask(today, true);
+    question("Did you learn or study anything?");
+  });
+  it.each(["sent", "scheduled"])("does not open by itself when today's digest is %s", async status => {
+    if (status === "sent") disk.history = [sent(today, emptyNotes("w"))];
+    else disk.schedule = [item("scheduled", today, emptyNotes("w"))];
+    await start();
+    await ask(today, true);
+    expect(dialog()).toBeNull();
+  });
+  it("does not open by itself after today's digest is marked sent in this session", async () => {
+    await start();
+    await writeReportFor(today);
+    click("Send Now");
+    await act(async () => click(/Prepare in Zimbra/));
+    click("Close");
+    await act(async () => click("I've Sent It"));
+    await ask(today, true);
+    expect(dialog()).toBeNull();
+  });
+  it("leaves a report being edited alone", async () => {
+    await start();
+    await writeReportFor(today);
+    click("Edit");
+    await ask();
+    expect(dialog()).toBeNull();
+    expect(screen.getByRole("button", { name: /Save Changes/ })).toBeTruthy();
+  });
+  it("leaves a report being written alone", async () => {
+    generate = vi.fn(() => new Promise(() => {}));
+    await start();
+    await writeReportFor(today);
+    await ask();
+    expect(dialog()).toBeNull();
+    expect(screen.getByText("Generating report…")).toBeTruthy();
+  });
+  it("blocks Ctrl+S and Ctrl+Shift+S while the window is open", async () => {
+    await start();
+    await ask();
+    expect(fireEvent.keyDown(box(), { key: "s", ctrlKey: true })).toBe(false);
+    expect(fireEvent.keyDown(box(), { key: "S", ctrlKey: true, shiftKey: true })).toBe(false);
+  });
+  it("moves on with Cmd+Enter", async () => {
+    await start();
+    await ask();
+    type("work");
+    fireEvent.keyDown(box(), { key: "Enter", metaKey: true });
+    question("Did you learn or study anything?");
+  });
+  it("keeps a report on screen when the page goes away", async () => {
+    await start();
+    await writeReportFor(today);
+    await act(async () => click("Save as Draft"));
+    await pagehide();
+    expect(disk.draft.report.blocks).toEqual(blocks);
+  });
+  it("stops listening when the app is closed", async () => {
+    const off = vi.fn();
+    window.api.checkin.onOpen = () => off;
+    await start();
+    cleanup();
+    expect(off).toHaveBeenCalled();
+  });
+  it("titles an earlier day Missed digest", async () => {
+    await start();
+    await ask(monday);
+    expect(dialog().textContent).toContain("Missed digest");
+  });
+  it("shows the last plan on the first question only, never the same day's own", async () => {
+    disk.history = [sent(monday, { tomorrow: "same day plan" }), sent(ago(9), { tomorrow: "write the tests" })];
+    disk.schedule = [];
+    await start();
+    await ask(monday);
+    click("Write another");
+    expect(screen.getByText("write the tests")).toBeTruthy();
+    expect(screen.queryByText("same day plan")).toBeNull();
+    type("work"); click(/Next/);
+    expect(screen.queryByText("write the tests")).toBeNull();
+  });
 });

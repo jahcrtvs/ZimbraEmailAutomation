@@ -25,7 +25,8 @@ export const DEFAULTS = () => ({
     app: { startWithWindows: false, onboarded: false }
   },
   // date is "" for drafts saved before it was kept. report is the generated Report saved with Save as Draft, or null.
-  draft: { notes: { ...EMPTY_NOTES }, date: "", report: null }
+  // prepared is the day and notes last prepared in Zimbra, or null.
+  draft: { notes: { ...EMPTY_NOTES }, date: "", report: null, prepared: null }
 });
 
 const isObj = v => v && typeof v === "object" && !Array.isArray(v);

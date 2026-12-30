@@ -18,10 +18,15 @@ function lastPlan(history, iso) {
 }
 
 export function CheckinModal({ s, a }) {
-  const { date, step, replace } = s.modal;
+  const { date, step, replace, done, auto } = s.modal;
   const box = React.useRef(null);
   // Runs after the dialog's own focus handling, which would pick the close button.
-  React.useEffect(() => { box.current?.focus(); }, [step, replace]);
+  // auto: the reminder opened the window, so the keyboard stays where the user is typing.
+  React.useEffect(() => { if (!auto) box.current?.focus(); }, [step, replace, done, auto]);
+  if (done) return <Modal title="This day already has a digest" onClose={a.closeModal} width={460}
+    footer={<><Button variant="ghost" onClick={a.closeModal}>Cancel</Button><Button variant="primary" onClick={() => a.openCheckin({ date, again: true })}>Write another</Button></>}>
+    <p style={{ margin: 0, color: "var(--fg-2)", textWrap: "pretty" }}>A digest for {fmt(fromISODate(date))} was already prepared, scheduled or sent. Another one could become a second email.</p>
+  </Modal>;
   if (replace) return <Modal title="You have an unfinished digest" onClose={a.closeModal} width={460}
     footer={<><Button variant="ghost" onClick={a.closeModal}>Keep it</Button><Button variant="primary" onClick={() => a.startCheckin(date)}>Replace it</Button></>}>
     <p style={{ margin: 0, color: "var(--fg-2)", textWrap: "pretty" }}>The unfinished digest for {fmt(s.date)} is removed if you start the one for {fmt(fromISODate(date))}.</p>
@@ -31,9 +36,9 @@ export function CheckinModal({ s, a }) {
   const today = toISODate(new Date()), past = date < today, day = fromISODate(date);
   const value = s.notes[q.key], empty = !value.trim(), blocked = step === 0 && empty;
   const plan = step === 0 ? lastPlan(s.history, date) : "";
-  const go = n => a.setModal({ ...s.modal, step: n });
+  const go = n => a.setModal({ ...s.modal, step: n, auto: false });
   const next = () => { if (blocked) return; if (last) a.finishCheckin(); else go(step + 1); };
-  return <Modal title={`${past ? "Missed digest" : "Daily check-in"} · ${DAYS[day.getDay()]}, ${fmtShort(day)}`} description={`Question ${step + 1} of ${QUESTIONS.length}`} onClose={a.closeModal} width={500}
+  return <Modal title={`${past ? "Missed digest" : "Daily check-in"} · ${DAYS[day.getDay()]}, ${fmtShort(day)}`} description={`Question ${step + 1} of ${QUESTIONS.length}`} onClose={a.closeModal} width={500} takeFocus={!auto}
     footer={<>
       {date === today && <Button variant="ghost" onClick={() => a.dayOff(date)} style={{ marginRight: "auto" }}>I'm off today</Button>}
       {step > 0 && <Button variant="ghost" onClick={() => go(step - 1)}>Back</Button>}

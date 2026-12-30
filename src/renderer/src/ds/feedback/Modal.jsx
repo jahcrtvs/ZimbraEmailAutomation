@@ -1,7 +1,7 @@
 import React from "react";
 import { IconButton } from "../core/IconButton.jsx";
 const FOCUSABLE='button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
-export function Modal({open=true,title,description,onClose,width=440,footer,children,fixed}){
+export function Modal({open=true,title,description,onClose,width=440,footer,children,fixed,takeFocus=true}){
   const titleId=React.useId();
   const panelRef=React.useRef(null);
   React.useEffect(()=>{if(!open)return;const h=e=>{
@@ -15,7 +15,7 @@ export function Modal({open=true,title,description,onClose,width=440,footer,chil
     }};
     window.addEventListener("keydown",h);return()=>window.removeEventListener("keydown",h)},[open,onClose]);
   React.useEffect(()=>{if(!open)return;const prev=document.activeElement;
-    const p=panelRef.current;if(p){const f=p.querySelector(FOCUSABLE);(f||p).focus()}
+    const p=panelRef.current;if(p&&takeFocus){const f=p.querySelector(FOCUSABLE);(f||p).focus()}
     return()=>{if(prev&&prev.focus)prev.focus()}},[open]);
   if(!open)return null;
   return <div onMouseDown={e=>{if(e.target===e.currentTarget&&onClose)onClose()}} style={{position:fixed?"fixed":"absolute",inset:0,zIndex:100,background:"var(--overlay-scrim)",display:"grid",placeItems:"center",padding:24}}>

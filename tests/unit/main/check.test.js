@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { inventsFacts, coversItem, applyChecks } from "../../../src/main/check.js";
+import { inventsFacts, coversItem, applyChecks, addedWords, addedWordsRate } from "../../../src/main/check.js";
 
 describe("coversItem", () => {
   it("accepts a sentence that rewords its own item, despite tense and typos", () => {
@@ -37,6 +37,47 @@ describe("inventsFacts", () => {
   });
   it("does not treat the first word or a lower-case word as a name", () => {
     expect(inventsFacts("wrote tests", "Wrote unit tests for the service methods.")).toBe(false);
+  });
+});
+
+describe("addedWords", () => {
+  it("finds nothing when the sentence only rewords its item", () => {
+    expect(addedWords("fixed duplicate result", "Fixed the duplicate results.")).toEqual([]);
+  });
+  it("ignores tense and plural changes", () => {
+    expect(addedWords("wrote unit tests", "Wrote the unit tests.")).toEqual([]);
+    expect(addedWords("studying joins", "Studied joins.")).toEqual([]);
+    expect(addedWords("criteria query", "Worked on the criteria queries.")).toEqual([]);
+  });
+  it("lists the words that are not in the item, in order", () => {
+    expect(addedWords("worked on office repository", "Worked on the office repository to improve performance and ensure data integrity."))
+      .toEqual(["improve", "performance", "ensure", "data", "integrity"]);
+  });
+  it("counts an added number", () => {
+    expect(addedWords("fixed login bug", "Fixed the login bug within 3 hours.")).toEqual(["within", "3", "hours"]);
+  });
+  it("does not count technical terms, in any case", () => {
+    expect(addedWords("lesson", "Studied the Hibernate lesson.")).toEqual([]);
+    expect(addedWords("lesson in HIBERNATE", "Studied the Hibernate lesson.")).toEqual([]);
+  });
+  it("does not count a word that only shares a prefix with an item word", () => {
+    expect(addedWords("fixed data", "Fixed the database.")).toEqual(["database"]);
+  });
+  it("keeps a placeholder from the item without counting it", () => {
+    expect(addedWords("sent report to [NAME_1]", "Sent the report to [NAME_1].")).toEqual([]);
+  });
+});
+
+describe("addedWordsRate", () => {
+  it("reports the share of sentences with an added word and the mean per sentence", () => {
+    const r = addedWordsRate([
+      { item: "fixed bug", sentence: "Fixed the bug." },
+      { item: "fixed bug", sentence: "Fixed the bug to improve performance." }
+    ]);
+    expect(r).toEqual({ sentences: 2, withAdded: 1, rate: 0.5, mean: 1 });
+  });
+  it("returns zeros for no sentences", () => {
+    expect(addedWordsRate([])).toEqual({ sentences: 0, withAdded: 0, rate: 0, mean: 0 });
   });
 });
 
